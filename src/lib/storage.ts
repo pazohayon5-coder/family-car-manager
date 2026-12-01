@@ -18,7 +18,7 @@ const EXT: Record<string, string> = {
 };
 
 /**
- * Saves an uploaded document. Uses Vercel Blob when BLOB_READ_WRITE_TOKEN is set (production),
+ * Saves an uploaded document. Uses Vercel Blob when BLOB_READ_WRITE_TOKEN or BLOB_STORE_ID is set (production),
  * otherwise ./public/uploads (local development). Returns the value stored in Document.filePath.
  */
 export async function saveUpload(file: File, prefix: string) {
@@ -26,7 +26,8 @@ export async function saveUpload(file: File, prefix: string) {
   const name = `${prefix}-${Date.now()}-${crypto.randomBytes(6).toString("hex")}${ext}`;
   const meta = { fileName: file.name || name, mimeType: file.type || "application/octet-stream" };
 
-  if (process.env.BLOB_READ_WRITE_TOKEN) {
+  // Vercel Blob: either a classic read-write token, or (newer stores) BLOB_STORE_ID + Vercel's built-in OIDC token.
+  if (process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID) {
     const body = Buffer.from(await file.arrayBuffer());
     const preferred = process.env.BLOB_ACCESS === "public" ? "public" : "private";
     for (const access of [preferred, preferred === "private" ? "public" : "private"] as const) {
@@ -41,7 +42,7 @@ export async function saveUpload(file: File, prefix: string) {
   }
 
   if (process.env.VERCEL) {
-    throw new Error("BLOB_READ_WRITE_TOKEN is missing: connect a Vercel Blob store to the project");
+    throw new Error("No Vercel Blob store connected (BLOB_READ_WRITE_TOKEN / BLOB_STORE_ID missing): connect one in the Storage tab");
   }
   await mkdir(UPLOAD_DIR, { recursive: true });
   await writeFile(path.join(UPLOAD_DIR, name), Buffer.from(await file.arrayBuffer()));

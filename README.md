@@ -53,7 +53,7 @@ npm run dev            # http://localhost:3000
 | משתנה | מה הוא מפעיל |
 |---|---|
 | `DATABASE_URL`, `DATABASE_URL_UNPOOLED` | חיבור ל-PostgreSQL. ב-Vercel ממולאים לבד כשמחברים Neon |
-| `BLOB_READ_WRITE_TOKEN` | אחסון מסמכים ב-Vercel Blob. ממולא לבד כשמחברים Blob. בלעדיו (מקומית) הקבצים נשמרים ב-`public/uploads` |
+| `BLOB_READ_WRITE_TOKEN` או `BLOB_STORE_ID` | אחסון מסמכים ב-Vercel Blob. ממולא לבד כשמחברים Blob. בלעדיו (מקומית) הקבצים נשמרים ב-`public/uploads` |
 | `APP_PASSWORD` | סיסמה משפחתית לכל האפליקציה. מומלץ מאוד כשהאפליקציה באינטרנט |
 | `APP_URL` | הכתובת שתופיע בהודעות וואטסאפ/אימייל (ב-Vercel נלקחת אוטומטית) |
 | `ANTHROPIC_API_KEY` | חילוץ פרטים מהמסמכים בעזרת Claude (תמונות ו-PDF). בלעדיו: OCR בדפדפן (Tesseract, עברית+אנגלית) ופענוח טקסט, ואם לא זוהה כלום, פרטים לדוגמה שאפשר לערוך |
