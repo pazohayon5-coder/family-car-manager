@@ -1,10 +1,10 @@
 import { cookies } from "next/headers";
-import { AUTH_COOKIE, passwordToken } from "@/lib/auth";
+import { AUTH_COOKIE, normalizePassword, passwordToken } from "@/lib/auth";
 
 export async function POST(req: Request) {
   const { password } = (await req.json()) as { password?: string };
   const expected = process.env.APP_PASSWORD;
-  if (!expected || !password || password.trim() !== expected) {
+  if (!expected || !password || normalizePassword(password) !== normalizePassword(expected)) {
     return Response.json({ ok: false }, { status: 401 });
   }
   (await cookies()).set(AUTH_COOKIE, await passwordToken(expected), {
