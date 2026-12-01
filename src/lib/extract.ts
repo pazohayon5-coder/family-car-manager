@@ -76,6 +76,49 @@ async function extractWithClaude(uploads: Upload[]): Promise<ExtractedFields> {
   return out;
 }
 
+// ---------- Google Gemini (free tier from Google AI Studio: GEMINI_API_KEY) ----------
+
+const GEMINI_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "application/pdf"];
+
+async function extractWithGemini(uploads: Upload[]): Promise<ExtractedFields> {
+  const model = process.env.GEMINI_MODEL || "gemini-flash-latest";
+  const parts: Record<string, unknown>[] = [];
+  for (const u of uploads) {
+    if (!GEMINI_TYPES.includes(u.file.type)) continue;
+    parts.push({ text: u.kind === "TEST" ? "מסמך 1: רישיון רכב (טסט)" : "מסמך 2: פוליסת ביטוח רכב" });
+    parts.push({ inline_data: { mime_type: u.file.type, data: Buffer.from(await u.file.arrayBuffer()).toString("base64") } });
+  }
+  if (!parts.length) throw new Error("No document type Gemini can read");
+  parts.push({
+    text:
+      "Extract the vehicle details from these Israeli vehicle documents (רישיון רכב and car insurance policy). " +
+      "Return only what is actually printed; use null for anything not present. Dates as YYYY-MM-DD. " +
+      "model = the commercial model name (כינוי מסחרי, e.g. קורולה), never the engine model (דגם מנוע). " +
+      "year = production year (שנת ייצור), never a year taken from the licence validity date.",
+  });
+  const properties: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(SCHEMA.properties)) {
+    properties[k] = { type: k === "year" ? "INTEGER" : "STRING", nullable: true, description: (v as { description?: string }).description };
+  }
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY! },
+    body: JSON.stringify({
+      contents: [{ role: "user", parts }],
+      generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", properties } },
+    }),
+  });
+  if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+  const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") || "{}";
+  const raw = JSON.parse(text) as Record<string, unknown>;
+  const out: ExtractedFields = {};
+  for (const [k, v] of Object.entries(raw)) if (v !== null && v !== "" && k in SCHEMA.properties) (out as Record<string, unknown>)[k] = v;
+  if (out.plate) out.plate = digitsOnly(String(out.plate));
+  if (out.year) out.year = Number(out.year) || undefined;
+  return out;
+}
+
 // ---------- OCR text parser (text recognised in the browser by Tesseract) ----------
 
 export const INSURERS = [
@@ -130,9 +173,21 @@ export function parseOcrText(testText: string, insuranceText: string): Extracted
   }
   const make = MAKES.find(([, re]) => re.test(testText + insuranceText));
   if (make) out.make = make[0];
-  const model = after(testText, /(?:שם\s*)?(?:ה)?דגם/, /([^\s\d:][^\n]{1,24}?)(?=\s{2,}|\s*$|\s+\d)/) ?? testText.match(/דגם\s+([^\s\d][^\s]*)/)?.[1];
+  // The licence also has "דגם מנוע" (engine model) and "נפח מנוע": never take those as the car model.
+  const noEngine = testText.replace(/דגם\s*מנוע[^\n]*/g, " ").replace(/נפח\s*מנוע[^\n]*/g, " ");
+  const MODEL_VAL = /([^\s\d:][^\n]{1,24}?)(?=\s{2,}|\s*$|\s+\d)/;
+  const model =
+    after(noEngine, /כינוי\s*מסחרי|שם\s*(?:ה)?דגם/, MODEL_VAL) ??
+    after(noEngine, /(?:ה)?דגם(?!\s*מנוע)/, MODEL_VAL) ??
+    noEngine.match(/דגם\s+([^\s\d][^\s]*)/)?.[1];
   if (model) out.model = model.trim();
-  const year = after(testText, /שנת\s*(?:ייצור|יצור|עלייה\s*לכביש)/, /\b(20[0-3]\d|19[89]\d)\b/) ?? testText.match(/\b(20[0-3]\d|19[89]\d)\b/)?.[1];
+  // Production year: never a year taken from a date (test expiry, issue date), and never in the future.
+  const thisYear = new Date().getFullYear();
+  const noDates = testText.replace(/\d{1,2}[./-]\d{1,2}[./-]\d{2,4}/g, " ");
+  const okYear = (y?: string) => (y && Number(y) <= thisYear + 1 ? y : undefined);
+  const year =
+    okYear(after(noDates, /שנת\s*(?:ייצור|יצור|עלייה\s*לכביש)/, /\b(20[0-3]\d|19[89]\d)\b/)) ??
+    [...noDates.matchAll(/\b(20[0-3]\d|19[89]\d)\b/g)].map((m) => m[1]).find((y) => okYear(y));
   if (year) out.year = Number(year);
   const labelledExpiry = after(testText, /תוקף(?:\s*ה?רישיון)?|בתוקף\s*עד|תאריך\s*תפוגה|עד\s*תאריך/, DATE_RE);
   const testDates = allDates(testText);
@@ -225,6 +280,15 @@ export async function extractFromDocuments(opts: {
       return { fields, autoFields: keys(fields), source: "claude" };
     } catch (e) {
       console.error("Claude extraction failed, falling back:", e);
+    }
+  }
+
+  if (process.env.GEMINI_API_KEY && uploads.length) {
+    try {
+      const fields = await extractWithGemini(uploads);
+      if (Object.keys(fields).length) return { fields, autoFields: keys(fields), source: "gemini" };
+    } catch (e) {
+      console.error("Gemini extraction failed, falling back:", e);
     }
   }
 

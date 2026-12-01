@@ -16,7 +16,7 @@ export type ExtractedFields = {
   claimsPhone?: string;
 };
 
-export type ExtractionSource = "claude" | "ocr" | "demo";
+export type ExtractionSource = "claude" | "gemini" | "ocr" | "demo";
 
 export type ExtractionResult = {
   fields: ExtractedFields;
