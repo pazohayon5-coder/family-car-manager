@@ -1,26 +1,60 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@theme {
+  --font-display: var(--font-rubik), "Rubik", system-ui, sans-serif;
+  --font-sans: var(--font-heebo), "Heebo", system-ui, sans-serif;
+
+  --color-ink: #13203a;
+  --color-ink-soft: #2a3a5c;
+  --color-paper: #f4f1ea;
+  --color-card: #ffffff;
+  --color-line: #e5e0d4;
+  --color-muted: #5f6878;
+  --color-plate: #f5c518;
+  --color-plate-deep: #d9a800;
+  --color-il: #1d4fb8;
+  --color-ok: #137a43;
+  --color-ok-bg: #e3f4ea;
+  --color-warn: #a35a00;
+  --color-warn-bg: #fdf0d8;
+  --color-bad: #b42318;
+  --color-bad-bg: #fde7e4;
+  --color-info-bg: #e7eefb;
+
+  --shadow-card: 0 1px 0 rgb(19 32 58 / 0.04), 0 6px 20px -8px rgb(19 32 58 / 0.18);
+  --radius-card: 1.25rem;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+/* subtle road-marking texture behind the header */
+.road {
+  background:
+    repeating-linear-gradient(90deg, rgb(255 255 255 / 0.09) 0 28px, transparent 28px 56px) bottom / 100% 3px no-repeat,
+    radial-gradient(120% 140% at 100% 0%, #24365e 0%, var(--color-ink) 55%);
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.rise {
+  animation: rise 0.35s ease-out both;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-plate);
+  outline-offset: 2px;
 }
