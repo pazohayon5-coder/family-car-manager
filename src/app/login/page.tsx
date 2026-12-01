@@ -1,11 +1,12 @@
 "use client";
-import { KeyRound, Loader2 } from "lucide-react";
+import { Eye, EyeOff, KeyRound, Loader2 } from "lucide-react";
 import { useState } from "react";
 
 export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [show, setShow] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -28,18 +29,33 @@ export default function LoginPage() {
         <img src="/icon.svg" alt="" className="mx-auto size-16 rounded-2xl" />
         <h1 className="mt-4 text-center font-display text-2xl font-extrabold">הצי של דפנה</h1>
         <p className="mt-1 text-center text-sm text-muted">כניסה עם הסיסמה המשפחתית</p>
-        <label className="mt-6 block">
+        <label className="relative mt-6 block">
           <span className="sr-only">סיסמה</span>
+          {/* A plain text field (dots drawn with CSS) instead of type="password": on iPhone a password field
+              only allows the English keyboard, so a Hebrew family password could not be typed. */}
           <input
-            type="password"
+            type="text"
             autoFocus
-            autoComplete="current-password"
+            autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="סיסמה"
-            className="min-h-12 w-full rounded-xl border border-line bg-paper px-3 text-lg"
+            style={show ? undefined : ({ WebkitTextSecurity: "disc" } as React.CSSProperties)}
+            className="min-h-12 w-full rounded-xl border border-line bg-paper ps-3 pe-12 text-lg"
           />
+          <button
+            type="button"
+            onClick={() => setShow(!show)}
+            aria-label={show ? "הסתרת הסיסמה" : "הצגת הסיסמה"}
+            className="absolute inset-y-0 end-1 grid w-11 place-items-center text-muted"
+          >
+            {show ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
+          </button>
         </label>
+        <p className="mt-2 text-xs text-muted">אפשר להקליד בעברית או באנגלית.</p>
         {error && <p className="mt-2 text-sm text-bad">הסיסמה לא נכונה</p>}
         <button disabled={busy || !password} className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-ink font-medium text-white disabled:opacity-50">
           {busy ? <Loader2 className="size-5 animate-spin" /> : <KeyRound className="size-5" />} כניסה
