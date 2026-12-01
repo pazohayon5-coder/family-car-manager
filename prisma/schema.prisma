@@ -3,8 +3,9 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
 }
 
 model Household {
@@ -62,7 +63,7 @@ model Document {
   vehicleId  String
   vehicle    Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
   type       String   // TEST | INSURANCE
-  filePath   String   // relative to /public/uploads
+  filePath   String   // "local:<file>" | "blob:<access>:<url>" | "sample:<TEST|INSURANCE>"
   fileName   String
   mimeType   String
   uploadedAt DateTime @default(now())

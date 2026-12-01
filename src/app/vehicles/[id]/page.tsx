@@ -75,7 +75,6 @@ export default async function VehiclePage({
   const docs: VaultDoc[] = v.documents.map((d) => ({
     id: d.id,
     type: d.type as VaultDoc["type"],
-    filePath: d.filePath,
     fileName: d.fileName,
     mimeType: d.mimeType,
     uploadedAt: d.uploadedAt.toISOString(),

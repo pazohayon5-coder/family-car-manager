@@ -6,7 +6,9 @@ import { daysUntil, formatDate, formatPlate, waNumber } from "./format";
 type Recipient = { id: string; name: string; phone: string | null; email: string | null; pushSubscription: string | null };
 type Attempt = { channel: "PUSH" | "WHATSAPP" | "EMAIL"; ok: boolean; simulated?: boolean; info: string };
 
-const APP_URL = process.env.APP_URL || "http://localhost:3000";
+const APP_URL =
+  process.env.APP_URL ||
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000");
 
 export function buildMessage(v: { plate: string; make: string; model: string; testExpiry: Date }) {
   const days = daysUntil(v.testExpiry);

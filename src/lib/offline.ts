@@ -11,7 +11,7 @@ function open(): Promise<IDBDatabase> {
   });
 }
 
-export type CachedDoc = { blob: Blob; fileName: string; mimeType: string; cachedAt: number };
+export type CachedDoc = { blob: Blob; docId: string; fileName: string; mimeType: string; cachedAt: number };
 
 export async function putDoc(key: string, doc: CachedDoc) {
   const db = await open();
@@ -33,13 +33,13 @@ export async function getDoc(key: string): Promise<CachedDoc | undefined> {
 }
 
 /** Fetch a document and keep a copy in IndexedDB; on failure return the cached copy. */
-export async function loadDoc(key: string, url: string, fileName: string, mimeType: string): Promise<CachedDoc | undefined> {
+export async function loadDoc(key: string, docId: string, url: string, fileName: string, mimeType: string): Promise<CachedDoc | undefined> {
   try {
     const cached = await getDoc(key);
-    if (cached && cached.fileName === fileName) return cached;
+    if (cached && cached.docId === docId) return cached;
     const res = await fetch(url);
     if (!res.ok) throw new Error(String(res.status));
-    const doc = { blob: await res.blob(), fileName, mimeType, cachedAt: Date.now() };
+    const doc = { blob: await res.blob(), docId, fileName, mimeType, cachedAt: Date.now() };
     await putDoc(key, doc);
     return doc;
   } catch {

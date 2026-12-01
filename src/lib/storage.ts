@@ -1,7 +1,11 @@
-import { mkdir, writeFile } from "fs/promises";
+import { mkdir, readFile, writeFile } from "fs/promises";
 import path from "path";
 import crypto from "crypto";
+import { get, put } from "@vercel/blob";
 
+export { fileUrl } from "./format";
+
+/** Local fallback folder (development only – Vercel's file system is read-only). */
 export const UPLOAD_DIR = path.join(process.cwd(), "public", "uploads");
 
 const EXT: Record<string, string> = {
@@ -13,12 +17,50 @@ const EXT: Record<string, string> = {
   "application/pdf": ".pdf",
 };
 
+/**
+ * Saves an uploaded document. Uses Vercel Blob when BLOB_READ_WRITE_TOKEN is set (production),
+ * otherwise ./public/uploads (local development). Returns the value stored in Document.filePath.
+ */
 export async function saveUpload(file: File, prefix: string) {
-  await mkdir(UPLOAD_DIR, { recursive: true });
   const ext = EXT[file.type] || path.extname(file.name) || ".bin";
-  const name = `${prefix}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}${ext}`;
+  const name = `${prefix}-${Date.now()}-${crypto.randomBytes(6).toString("hex")}${ext}`;
+  const meta = { fileName: file.name || name, mimeType: file.type || "application/octet-stream" };
+
+  if (process.env.BLOB_READ_WRITE_TOKEN) {
+    const body = Buffer.from(await file.arrayBuffer());
+    const preferred = process.env.BLOB_ACCESS === "public" ? "public" : "private";
+    for (const access of [preferred, preferred === "private" ? "public" : "private"] as const) {
+      try {
+        const blob = await put(`documents/${name}`, body, { access, contentType: meta.mimeType, addRandomSuffix: true });
+        return { filePath: `blob:${access}:${blob.url}`, ...meta };
+      } catch (e) {
+        console.warn(`Blob upload with access=${access} failed`, e);
+      }
+    }
+    throw new Error("Upload to Vercel Blob failed");
+  }
+
+  if (process.env.VERCEL) {
+    throw new Error("BLOB_READ_WRITE_TOKEN is missing: connect a Vercel Blob store to the project");
+  }
+  await mkdir(UPLOAD_DIR, { recursive: true });
   await writeFile(path.join(UPLOAD_DIR, name), Buffer.from(await file.arrayBuffer()));
-  return { filePath: name, fileName: file.name || name, mimeType: file.type || "application/octet-stream" };
+  return { filePath: `local:${name}`, ...meta };
 }
 
-export { fileUrl } from "./format";
+/** Reads a stored document's bytes (for blob / local storage). */
+export async function readStored(filePath: string): Promise<{ body: BodyInit; contentType?: string } | null> {
+  if (filePath.startsWith("blob:")) {
+    const [, access, ...rest] = filePath.split(":");
+    const url = rest.join(":");
+    const res = await get(url, { access: access as "public" | "private" });
+    if (!res || !res.stream) return null;
+    return { body: res.stream, contentType: res.blob.contentType ?? undefined };
+  }
+  const name = path.basename(filePath.replace(/^local:/, ""));
+  try {
+    return { body: new Uint8Array(await readFile(path.join(UPLOAD_DIR, name))) };
+  } catch {
+    return null;
+  }
+}

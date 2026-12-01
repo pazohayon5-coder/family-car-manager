@@ -4,17 +4,20 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "prisma generate && prisma db push --skip-generate && tsx prisma/seed.ts && next build",
+    "build:app": "next build",
     "start": "next start",
     "lint": "eslint",
     "db:push": "prisma db push",
-    "db:seed": "prisma db seed",
-    "setup": "prisma db push && prisma db seed",
+    "db:seed": "tsx prisma/seed.ts",
+    "db:reset": "tsx prisma/seed.ts --reset",
+    "setup": "prisma db push && tsx prisma/seed.ts",
     "postinstall": "prisma generate"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.15.0",
     "@prisma/client": "^6.19.3",
+    "@vercel/blob": "^2.9.0",
     "lucide-react": "^1.84.0",
     "next": "15.5.29",
     "nodemailer": "^10.6.2",
@@ -38,7 +41,7 @@
     "tsx": "^4.23.15",
     "typescript": "^5"
   },
-  "prisma": {
-    "seed": "tsx prisma/seed.ts"
+  "engines": {
+    "node": ">=20"
   }
 }
