@@ -105,30 +105,52 @@ function phones(text: string) {
   return [...text.matchAll(/\*\d{4}|1-?[78]00-?\d{3}-?\d{3}|0\d{1,2}-?\d{3}-?\d{4}/g)].map((m) => m[0]);
 }
 
+/** Value printed right after a label (same line or the next ~40 characters). */
+function after(text: string, label: RegExp, value: RegExp): string | undefined {
+  const re = new RegExp(`(?:${label.source})[\\s:.\\-–]{0,6}([^\\n]{0,40})`, "gi");
+  for (const m of text.matchAll(re)) {
+    const v = m[1].match(value);
+    if (v) return v[1] ?? v[0];
+  }
+  return undefined;
+}
+
+const DATE_RE = /(\d{1,2}[./-]\d{1,2}[./-]\d{2,4})/;
+const PLATE_RE = /(\d{2,3}[- ]?\d{2,3}[- ]?\d{2,3})/;
+
 export function parseOcrText(testText: string, insuranceText: string): ExtractedFields {
   const out: ExtractedFields = {};
-  const plate = (testText + " " + insuranceText).match(/\b(\d{2,3})[- ]?(\d{2,3})[- ]?(\d{2,3})\b/);
+  const all = testText + "\n" + insuranceText;
+  // Prefer values printed next to their Hebrew labels, fall back to the first plausible match.
+  const labelledPlate = after(all, /מספר\s*(?:רכב|רישוי|הרכב)|מס['׳]?\s*רכב|רכב\s*מס['׳]?/, PLATE_RE);
+  const plate = labelledPlate ?? all.match(/\b(\d{2,3})[- ]?(\d{2,3})[- ]?(\d{2,3})\b/)?.[0];
   if (plate) {
-    const d = digitsOnly(plate[0]);
+    const d = digitsOnly(plate);
     if (d.length === 7 || d.length === 8) out.plate = d;
   }
   const make = MAKES.find(([, re]) => re.test(testText + insuranceText));
   if (make) out.make = make[0];
-  const model = testText.match(/דגם\s+([^\s\d][^\s]*)/);
-  if (model) out.model = model[1];
-  const year = testText.match(/\b(20[0-3]\d|19[89]\d)\b/);
-  if (year) out.year = Number(year[1]);
+  const model = after(testText, /(?:שם\s*)?(?:ה)?דגם/, /([^\s\d:][^\n]{1,24}?)(?=\s{2,}|\s*$|\s+\d)/) ?? testText.match(/דגם\s+([^\s\d][^\s]*)/)?.[1];
+  if (model) out.model = model.trim();
+  const year = after(testText, /שנת\s*(?:ייצור|יצור|עלייה\s*לכביש)/, /\b(20[0-3]\d|19[89]\d)\b/) ?? testText.match(/\b(20[0-3]\d|19[89]\d)\b/)?.[1];
+  if (year) out.year = Number(year);
+  const labelledExpiry = after(testText, /תוקף(?:\s*ה?רישיון)?|בתוקף\s*עד|תאריך\s*תפוגה|עד\s*תאריך/, DATE_RE);
   const testDates = allDates(testText);
-  if (testDates.length) out.testExpiry = testDates[testDates.length - 1];
+  if (labelledExpiry) out.testExpiry = toIso(labelledExpiry);
+  else if (testDates.length) out.testExpiry = testDates[testDates.length - 1];
   const insDates = allDates(insuranceText);
+  const insFrom = after(insuranceText, /(?:בתוקף\s*)?מ(?:תאריך)?[־-]?|תחילת\s*(?:ה)?ביטוח|מיום/, DATE_RE);
+  const insTo = after(insuranceText, /עד\s*(?:תאריך|יום)?|סיום\s*(?:ה)?ביטוח|תום\s*(?:ה)?ביטוח/, DATE_RE);
+  if (insFrom) out.insuranceStart = toIso(insFrom);
+  if (insTo) out.insuranceEnd = toIso(insTo);
   if (insDates.length >= 2) {
-    out.insuranceStart = insDates[0];
-    out.insuranceEnd = insDates[insDates.length - 1];
+    out.insuranceStart ??= insDates[0];
+    out.insuranceEnd ??= insDates[insDates.length - 1];
   }
   const insurer = INSURERS.find((n) => insuranceText.includes(n));
   if (insurer) out.insuranceCompany = insurer;
-  const policy = insuranceText.match(/(?:פוליסה|policy)[^\d]{0,15}(\d{6,12})/i);
-  if (policy) out.insurancePolicyNo = policy[1];
+  const policy = insuranceText.match(/(?:פוליסה|policy)[^\d]{0,20}(\d[\d-]{5,14}\d)/i);
+  if (policy) out.insurancePolicyNo = policy[1].replace(/-/g, "");
   const t = insuranceText;
   const comp = /מקיף/.test(t), third = /צד\s?ג|צד שלישי/.test(t), mand = /חובה/.test(t);
   if (comp || third || mand) out.insuranceType = [mand && "חובה", comp ? "מקיף" : third ? "צד ג׳" : null].filter(Boolean).join(" + ") || undefined;
@@ -138,10 +160,15 @@ export function parseOcrText(testText: string, insuranceText: string): Extracted
   const who = /כל נהג/.test(t) ? "כל נהג" : /נהגים? נקוב/.test(t) ? "נהגים נקובים בפוליסה" : /בני (?:ה)?משפחה/.test(t) ? "בעל הרכב ובני משפחה" : undefined;
   const seniority = t.match(/ותק[^\d]{0,12}(\d{1,2})/);
   if (who || seniority) out.allowedDrivers = [who, seniority && `ותק ${seniority[1]} שנים ומעלה`].filter(Boolean).join(", ");
-  const ph = phones(insuranceText);
-  if (ph[0]) out.insurancePhone = ph[0];
-  if (ph[1]) out.roadsidePhone = ph[1];
-  if (ph[2]) out.claimsPhone = ph[2];
+  const PHONE = /(\*\d{4}|1-?[78]00-?\d{3}-?\d{3}|0\d{1,2}-?\d{3}-?\d{4})/;
+  out.claimsPhone = after(insuranceText, /תאונ(?:ה|ות)|תביעות|מוקד\s*תביעות/, PHONE);
+  out.roadsidePhone = after(insuranceText, /גרירה|שירותי\s*דרך|דרך/, PHONE);
+  out.insurancePhone = after(insuranceText, /שירות\s*לקוחות|מוקד\s*שירות|לבירורים/, PHONE);
+  const rest = phones(insuranceText).filter((x) => ![out.claimsPhone, out.roadsidePhone, out.insurancePhone].includes(x));
+  out.insurancePhone ??= rest.shift();
+  out.roadsidePhone ??= rest.shift();
+  out.claimsPhone ??= rest.shift();
+  for (const k of Object.keys(out) as (keyof ExtractedFields)[]) if (out[k] == null) delete out[k];
   return out;
 }
 
@@ -202,23 +229,39 @@ export async function extractFromDocuments(opts: {
   }
 
   // SVG / text-based documents carry their text directly; use it alongside any browser OCR text
-  const embedded = async (f?: File | null) =>
-    f && /svg|text/.test(f.type) ? (await f.text()).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ") : "";
+  const embedded = async (f?: File | null) => {
+    if (!f) return "";
+    if (/svg|text/.test(f.type)) return (await f.text()).replace(/<[^>]+>/g, " ").replace(/[ \t]+/g, " ");
+    if (f.type === "application/pdf") {
+      // Most insurance policies are digital PDFs with real text inside: read it directly.
+      try {
+        const { extractText, getDocumentProxy } = await import("unpdf");
+        const pdf = await getDocumentProxy(new Uint8Array(await f.arrayBuffer()));
+        const { text } = await extractText(pdf, { mergePages: true });
+        return text;
+      } catch (e) {
+        console.warn("PDF text extraction failed", e);
+      }
+    }
+    return "";
+  };
   const parsed = parseOcrText(
     `${opts.testText || ""} ${await embedded(opts.test)}`,
     `${opts.insuranceText || ""} ${await embedded(opts.insurance)}`,
   );
-  if (Object.keys(parsed).length >= 3) {
+  const found = Object.keys(parsed).length;
+  if (found >= 3) {
     return { fields: parsed, autoFields: keys(parsed), source: "ocr", note: "הפרטים זוהו מהטקסט שבמסמכים. כדאי לעבור עליהם רגע לפני השמירה." };
   }
-
-  const seed = uploads.map((u) => `${u.file.name}:${u.file.size}`).join("|") || String(Date.now());
-  const fields = { ...demoFields(seed), ...parsed };
+  // Never invent details for real documents: show what was found and let the family fill in the rest.
   return {
-    fields,
-    autoFields: keys(fields),
-    source: "demo",
-    note: "מצב הדגמה: לא הוגדר מפתח API ולא זוהה טקסט במסמכים, לכן נוצרו פרטים לדוגמה. אפשר לערוך כל שדה.",
+    fields: parsed,
+    autoFields: keys(parsed),
+    source: "ocr",
+    note:
+      found === 0
+        ? "לא הצלחנו לקרוא פרטים מהמסמכים (אולי התמונה מטושטשת או צולמה בזווית). אפשר למלא את השדות ידנית, או לצלם שוב באור טוב ומלמעלה."
+        : "זוהו רק חלק מהפרטים. השלימו את השאר ידנית.",
   };
 }
 

@@ -12,7 +12,13 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   if (doc.filePath.startsWith("sample:")) {
     return new Response(sampleDocSvg(doc.type, doc.vehicle), { headers });
   }
-  const stored = await readStored(doc.filePath);
-  if (!stored) return new Response("Not found", { status: 404 });
+  let stored: Awaited<ReturnType<typeof readStored>> = null;
+  try {
+    stored = await readStored(doc.filePath);
+  } catch (e) {
+    console.error("Reading stored document failed", doc.id, doc.filePath.split(":")[0], e);
+    return new Response("Could not read file", { status: 502, headers: { "Cache-Control": "no-store" } });
+  }
+  if (!stored) return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
   return new Response(stored.body, { headers });
 }

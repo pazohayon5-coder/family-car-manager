@@ -66,7 +66,7 @@ export function DocumentVault({
             vehicleId={vehicleId}
             plate={plate}
             doc={docs.find((d) => d.type === t)}
-            cached={cache[t]}
+            cached={cache[t]?.docId === docs.find((d) => d.type === t)?.id ? cache[t] : undefined}
             onOpen={() => setViewer(t)}
           />
         ))}
@@ -75,7 +75,7 @@ export function DocumentVault({
         <Viewer
           title={`${META[viewer].title} · ${formatPlate(plate)}`}
           doc={docs.find((d) => d.type === viewer)}
-          cached={cache[viewer]}
+          cached={cache[viewer]?.docId === docs.find((d) => d.type === viewer)?.id ? cache[viewer] : undefined}
           onClose={() => setViewer(null)}
         />
       )}
@@ -102,6 +102,8 @@ function Slot({ type, vehicleId, plate, doc, cached, onOpen }: { type: "TEST" | 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const preview = useObjectUrl(cached, doc ? fileUrl(doc.id) : undefined);
+  const [broken, setBroken] = useState(false);
+  useEffect(() => setBroken(false), [preview]);
   const isPdf = doc?.mimeType === "application/pdf";
 
   async function upload(file?: File) {
@@ -151,8 +153,12 @@ function Slot({ type, vehicleId, plate, doc, cached, onOpen }: { type: "TEST" | 
               <span className="max-w-full truncate text-[0.7rem]">{doc.fileName}</span>
             </span>
           ) : (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={preview} alt={`${m.title} של רכב ${plate}`} className="h-full w-full object-contain p-2" />
+            broken ? (
+              <span className="grid h-full place-items-center px-2 text-center text-xs text-bad">לא הצלחנו לטעון את הקובץ. נסו לרענן.</span>
+            ) : (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={preview} alt={`${m.title} של רכב ${plate}`} onError={() => setBroken(true)} className="h-full w-full object-contain p-2" />
+            )
           )}
           <span className="absolute bottom-1.5 left-1.5 grid size-8 place-items-center rounded-full bg-ink/85 text-white opacity-90 group-hover:opacity-100" aria-hidden>
             <Maximize2 className="size-4" />
