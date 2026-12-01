@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: var(--font-rubik), "Rubik", system-ui, sans-serif;
-  --font-sans: var(--font-heebo), "Heebo", system-ui, sans-serif;
+  --font-display: "Rubik Variable", "Rubik", system-ui, sans-serif;
+  --font-sans: "Heebo Variable", "Heebo", system-ui, sans-serif;
 
   --color-ink: #13203a;
   --color-ink-soft: #2a3a5c;
