@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { digitsOnly } from "@/lib/format";
+import { removeStored } from "@/lib/storage";
 
 const TEXT = ["make", "model", "insuranceCompany", "insurancePolicyNo", "insuranceType", "driverMinAge", "allowedDrivers", "insurancePhone", "roadsidePhone", "claimsPhone", "customDrivers"] as const;
 const DATES = ["testExpiry", "insuranceStart", "insuranceEnd"] as const;
@@ -22,6 +23,10 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 }
 
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
-  await prisma.vehicle.delete({ where: { id: (await params).id } });
+  const id = (await params).id;
+  const docs = await prisma.document.findMany({ where: { vehicleId: id }, select: { filePath: true } });
+  // documents, reminder and send log are removed with the vehicle (onDelete: Cascade)
+  await prisma.vehicle.delete({ where: { id } });
+  await Promise.all(docs.map((d) => removeStored(d.filePath)));
   return Response.json({ ok: true });
 }

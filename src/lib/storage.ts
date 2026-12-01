@@ -1,7 +1,8 @@
 import { mkdir, readFile, writeFile } from "fs/promises";
 import path from "path";
 import crypto from "crypto";
-import { get, put } from "@vercel/blob";
+import { del, get, put } from "@vercel/blob";
+import { unlink } from "fs/promises";
 
 export { fileUrl } from "./format";
 
@@ -63,5 +64,19 @@ export async function readStored(filePath: string): Promise<{ body: BodyInit; co
     return { body: new Uint8Array(await readFile(path.join(UPLOAD_DIR, name))) };
   } catch {
     return null;
+  }
+}
+
+/** Deletes a stored document file (best effort: a missing file is not an error). Sample docs have no file. */
+export async function removeStored(filePath: string) {
+  try {
+    if (filePath.startsWith("blob:")) {
+      const [, , ...rest] = filePath.split(":");
+      await del(rest.join(":"));
+    } else if (filePath.startsWith("local:")) {
+      await unlink(path.join(UPLOAD_DIR, path.basename(filePath.slice(6))));
+    }
+  } catch (e) {
+    console.warn("Could not delete stored file", filePath, e);
   }
 }
