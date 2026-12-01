@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
 import { ContactCard } from "@/components/ContactCard";
+import { DeleteVehicle } from "@/components/DeleteVehicle";
 import { DocumentVault, type VaultDoc } from "@/components/DocumentVault";
 import type { FieldValues } from "@/components/FieldsForm";
 import { NotifyPanel } from "@/components/NotifyPanel";
@@ -173,6 +174,7 @@ export default async function VehiclePage({
               detail: n.detail,
             }))}
           />
+          <DeleteVehicle vehicleId={v.id} name={`${v.make} ${v.model}`} />
         </div>
       </main>
     </>
