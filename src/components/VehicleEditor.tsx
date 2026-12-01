@@ -1,6 +1,8 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { ChevronDown } from "lucide-react";
+import { AutoBadge } from "./ContactCard";
 import { FieldsForm, type FieldValues } from "./FieldsForm";
 
 type HH = { id: string; fullName: string };
@@ -22,6 +24,7 @@ export function VehicleEditor({
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
+  const [open, setOpen] = useState(false);
   const [values, setValues] = useState(initial);
   const [hh, setHh] = useState(householdId ?? "");
   const [pending, start] = useTransition();
@@ -39,8 +42,22 @@ export function VehicleEditor({
   }
 
   return (
-    <section className="rounded-[var(--radius-card)] bg-card p-4 shadow-[var(--shadow-card)] ring-1 ring-line sm:p-5">
-      <h2 className="mb-3 font-display text-lg font-bold">כל הפרטים</h2>
+    <details
+      open={open}
+      onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}
+      className="group/d rounded-[var(--radius-card)] bg-card shadow-[var(--shadow-card)] ring-1 ring-line"
+    >
+      <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 sm:px-5 [&::-webkit-details-marker]:hidden">
+        <span>
+          <span className="block font-display text-lg font-bold">כל הפרטים</span>
+          <span className="block text-xs text-muted">פרטי רכב, ביטוח ותאריכים</span>
+        </span>
+        <span className="flex items-center gap-2">
+          {autoFields.length > 0 && <AutoBadge small />}
+          <ChevronDown className="size-5 text-muted transition group-open/d:rotate-180" aria-hidden />
+        </span>
+      </summary>
+      <div className="px-4 pb-4 sm:px-5 sm:pb-5">
       {editing && canEditDrivers && (
         <label className="mb-4 block">
           <span className="mb-1 block text-xs text-muted">מי נוהג בפועל</span>
@@ -81,6 +98,7 @@ export function VehicleEditor({
           </button>
         </div>
       )}
-    </section>
+      </div>
+    </details>
   );
 }

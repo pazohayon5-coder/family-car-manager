@@ -16,6 +16,9 @@ const SCHEMA = {
     testExpiry: { type: ["string", "null"], description: "Vehicle license (test) validity end date, YYYY-MM-DD" },
     insuranceCompany: { type: ["string", "null"], description: "Insurer name in Hebrew" },
     insurancePolicyNo: { type: ["string", "null"] },
+    insuranceType: { type: ["string", "null"], description: "Coverage type in short Hebrew, e.g. 'חובה + מקיף', 'חובה + צד ג׳', 'חובה בלבד'" },
+    driverMinAge: { type: ["string", "null"], description: "Youngest driver age the policy allows, digits only, e.g. '24'" },
+    allowedDrivers: { type: ["string", "null"], description: "Who may drive, short Hebrew, e.g. 'כל נהג', 'נהגים נקובים: …', 'כל נהג מעל ותק 2 שנים'" },
     insuranceStart: { type: ["string", "null"], description: "YYYY-MM-DD" },
     insuranceEnd: { type: ["string", "null"], description: "YYYY-MM-DD" },
     insurancePhone: { type: ["string", "null"], description: "Customer service phone as printed" },
@@ -24,7 +27,7 @@ const SCHEMA = {
   },
   required: [
     "plate", "make", "model", "year", "testExpiry", "insuranceCompany", "insurancePolicyNo",
-    "insuranceStart", "insuranceEnd", "insurancePhone", "roadsidePhone", "claimsPhone",
+    "insuranceType", "driverMinAge", "allowedDrivers", "insuranceStart", "insuranceEnd", "insurancePhone", "roadsidePhone", "claimsPhone",
   ],
 } as const;
 
@@ -126,6 +129,15 @@ export function parseOcrText(testText: string, insuranceText: string): Extracted
   if (insurer) out.insuranceCompany = insurer;
   const policy = insuranceText.match(/(?:פוליסה|policy)[^\d]{0,15}(\d{6,12})/i);
   if (policy) out.insurancePolicyNo = policy[1];
+  const t = insuranceText;
+  const comp = /מקיף/.test(t), third = /צד\s?ג|צד שלישי/.test(t), mand = /חובה/.test(t);
+  if (comp || third || mand) out.insuranceType = [mand && "חובה", comp ? "מקיף" : third ? "צד ג׳" : null].filter(Boolean).join(" + ") || undefined;
+  if (out.insuranceType === "חובה") out.insuranceType = "חובה בלבד";
+  const age = t.match(/(?:מגיל|גיל(?:\s+(?:הנהג|נהג))?(?:\s+(?:הצעיר|המינימלי|מינימלי))?)[^\d]{0,12}(1[7-9]|[2-7]\d)/);
+  if (age) out.driverMinAge = age[1];
+  const who = /כל נהג/.test(t) ? "כל נהג" : /נהגים? נקוב/.test(t) ? "נהגים נקובים בפוליסה" : /בני (?:ה)?משפחה/.test(t) ? "בעל הרכב ובני משפחה" : undefined;
+  const seniority = t.match(/ותק[^\d]{0,12}(\d{1,2})/);
+  if (who || seniority) out.allowedDrivers = [who, seniority && `ותק ${seniority[1]} שנים ומעלה`].filter(Boolean).join(", ");
   const ph = phones(insuranceText);
   if (ph[0]) out.insurancePhone = ph[0];
   if (ph[1]) out.roadsidePhone = ph[1];
@@ -159,6 +171,9 @@ export function demoFields(seedSource: string): ExtractedFields {
     testExpiry: addDays(60 + (h[7] % 280)),
     insuranceCompany: insurer,
     insurancePolicyNo: String(h.readUInt32BE(8)).slice(0, 9),
+    insuranceType: ["חובה + מקיף", "חובה + צד ג׳"][h[16] % 2],
+    driverMinAge: ["17", "21", "24", "30"][h[17] % 4],
+    allowedDrivers: ["כל נהג", "נהגים נקובים בפוליסה", "בעל הרכב ובני משפחה"][h[18] % 3],
     insuranceStart: addDays(-(h[12] % 200)),
     insuranceEnd: addDays(365 - (h[12] % 200)),
     insurancePhone: `03-555-${String(1000 + (h[13] % 9000))}`,

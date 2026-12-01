@@ -6,6 +6,9 @@ export type ExtractedFields = {
   testExpiry?: string; // yyyy-mm-dd
   insuranceCompany?: string;
   insurancePolicyNo?: string;
+  insuranceType?: string;
+  driverMinAge?: string;
+  allowedDrivers?: string;
   insuranceStart?: string;
   insuranceEnd?: string;
   insurancePhone?: string;
@@ -30,6 +33,9 @@ export const FIELD_LABELS: Record<keyof ExtractedFields, string> = {
   testExpiry: "תוקף טסט",
   insuranceCompany: "חברת ביטוח",
   insurancePolicyNo: "מספר פוליסה",
+  insuranceType: "סוג ביטוח",
+  driverMinAge: "גיל נהג מינימלי",
+  allowedDrivers: "מי רשאי לנהוג",
   insuranceStart: "ביטוח בתוקף מ־",
   insuranceEnd: "ביטוח בתוקף עד",
   insurancePhone: "שירות לקוחות",

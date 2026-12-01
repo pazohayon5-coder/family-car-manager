@@ -16,7 +16,7 @@ export async function AppHeader({ children }: { children?: React.ReactNode }) {
           <img src="/icon.svg" alt="" className="size-10 rounded-xl ring-1 ring-white/20" />
           <span className="leading-tight">
             <span className="block font-display text-xl font-extrabold tracking-tight sm:text-2xl">הצי של דפנה</span>
-            <span className="block text-xs text-white/65">כל רכבי המשפחה רשומים על שם דפנה כהן</span>
+            <span className="block text-xs text-white/65">כל הרכבים רשומים על שם דפנה</span>
           </span>
         </Link>
         {active && (

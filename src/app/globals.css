@@ -22,6 +22,7 @@
   --color-info-bg: #e7eefb;
 
   --shadow-card: 0 1px 0 rgb(19 32 58 / 0.04), 0 6px 20px -8px rgb(19 32 58 / 0.18);
+  --shadow-lift: 0 1px 0 rgb(19 32 58 / 0.05), 0 14px 30px -12px rgb(19 32 58 / 0.28);
   --radius-card: 1.25rem;
 }
 

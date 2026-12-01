@@ -55,10 +55,10 @@ export function DocumentVault({
         <h2 className="font-display text-lg font-bold">מסמכים לחירום</h2>
         <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${offline ? "bg-warn-bg text-warn" : "bg-ok-bg text-ok"}`}>
           <WifiOff className="size-3.5" aria-hidden />
-          {offline ? "אין רשת · מוצג מהמכשיר" : "נשמר במכשיר לצפייה בלי אינטרנט"}
+          {offline ? "אין רשת · מוצג מהמכשיר" : "זמין גם בלי אינטרנט"}
         </span>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-2 gap-3">
         {(["TEST", "INSURANCE"] as const).map((t) => (
           <Slot
             key={t}
@@ -133,42 +133,41 @@ function Slot({ type, vehicleId, plate, doc, cached, onOpen }: { type: "TEST" | 
   }
 
   return (
-    <div className={`overflow-hidden rounded-2xl ring-2 ${m.ring}`}>
-      <div className={`flex items-center justify-between px-4 py-3 ${m.tone}`}>
-        <div className="flex items-center gap-2">
-          <m.Icon className="size-6" aria-hidden />
-          <div className="leading-tight">
-            <div className="font-display text-xl font-extrabold">{m.title}</div>
-            <div className="text-xs opacity-80">{m.sub}</div>
-          </div>
+    <div className={`flex min-w-0 flex-col overflow-hidden rounded-2xl ring-2 ${m.ring}`}>
+      <div className={`flex items-center gap-2 px-3 py-2 ${m.tone}`}>
+        <m.Icon className="size-5 shrink-0" aria-hidden />
+        <div className="min-w-0 leading-tight">
+          <div className="font-display text-base font-extrabold">{m.title}</div>
+          <div className="truncate text-[0.7rem] opacity-80">{doc ? `עודכן ${formatDate(doc.uploadedAt)}` : m.sub}</div>
         </div>
-        {doc && <span className="text-xs opacity-80">עודכן {formatDate(doc.uploadedAt)}</span>}
       </div>
 
       {doc ? (
-        <button type="button" onClick={onOpen} className="group relative block h-44 w-full bg-paper" aria-label={`פתיחת ${m.title} במסך מלא`}>
+        <button type="button" onClick={onOpen} className="group relative block h-32 w-full bg-paper sm:h-44" aria-label={`פתיחת ${m.title} במסך מלא`}>
           {isPdf ? (
-            <span className="grid h-full place-items-center text-muted">
-              <FileText className="size-12" /> PDF · {doc.fileName}
+            <span className="flex h-full flex-col items-center justify-center gap-1 px-2 text-muted">
+              <FileText className="size-10" />
+              <span className="text-xs font-bold">PDF</span>
+              <span className="max-w-full truncate text-[0.7rem]">{doc.fileName}</span>
             </span>
           ) : (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={preview} alt={`${m.title} של רכב ${plate}`} className="h-full w-full object-contain p-2" />
           )}
-          <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-ink/85 px-3 py-1.5 text-sm text-white opacity-90 group-hover:opacity-100">
-            <Maximize2 className="size-4" /> הצגה
+          <span className="absolute bottom-1.5 left-1.5 grid size-8 place-items-center rounded-full bg-ink/85 text-white opacity-90 group-hover:opacity-100" aria-hidden>
+            <Maximize2 className="size-4" />
           </span>
         </button>
       ) : (
-        <div className="grid h-44 place-items-center bg-paper px-4 text-center text-muted">
+        <div className="grid h-32 place-items-center bg-paper px-3 text-center text-muted sm:h-44">
           <div>
-            <m.Icon className="mx-auto size-10 opacity-40" />
-            <p className="mt-2">עדיין לא הועלה {m.title}</p>
+            <m.Icon className="mx-auto size-8 opacity-40" />
+            <p className="mt-1 text-sm">עדיין לא הועלה</p>
           </div>
         </div>
       )}
 
-      <div className="grid grid-cols-3 divide-x divide-x-reverse divide-line border-t border-line bg-card text-sm">
+      <div className="mt-auto grid grid-cols-3 divide-x divide-x-reverse divide-line border-t border-line bg-card text-[0.7rem] sm:text-sm">
         <button type="button" onClick={() => camRef.current?.click()} disabled={busy} className="flex min-h-12 flex-col items-center justify-center gap-0.5 hover:bg-paper">
           <Camera className="size-4" /> מצלמה
         </button>
