@@ -201,7 +201,7 @@ export function NewVehicleWizard({ households, defaultHousehold }: { households:
                   <p className="text-sm text-muted">השדות המסומנים ✨ נוצרו אוטומטית מהמסמכים.</p>
                 </div>
                 <span className="rounded-full bg-paper px-2.5 py-1 text-xs text-muted ring-1 ring-line">
-                  {result.source === "claude" ? "זוהה ע״י Claude" : result.source === "ocr" ? "זוהה מטקסט המסמך" : "מצב הדגמה"}
+                  {result.source === "claude" ? "זוהה ע״י Claude" : result.source === "gemini" ? "זוהה ע״י Gemini" : result.source === "ocr" ? "זוהה מטקסט המסמך" : "מצב הדגמה"}
                 </span>
               </div>
               {result.note && <p className="mb-4 rounded-xl bg-warn-bg px-3 py-2 text-sm text-warn">{result.note}</p>}

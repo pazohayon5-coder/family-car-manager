@@ -16,5 +16,5 @@ export async function POST(req: Request) {
 }
 
 export async function GET() {
-  return Response.json({ vision: !!process.env.ANTHROPIC_API_KEY });
+  return Response.json({ vision: !!(process.env.ANTHROPIC_API_KEY || process.env.GEMINI_API_KEY) });
 }
