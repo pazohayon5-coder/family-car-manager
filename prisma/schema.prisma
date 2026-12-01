@@ -11,7 +11,7 @@ datasource db {
 model Household {
   id        String    @id @default(cuid())
   name      String    // e.g. "ליאור ופז"
-  fullName  String    // e.g. "ליאור ופז אוחיון"
+  fullName  String    // e.g. "ליאור ופז"
   color     String    @default("#14213D")
   users     User[]
   vehicles  Vehicle[]
@@ -45,6 +45,9 @@ model Vehicle {
   testExpiry        DateTime
   insuranceCompany  String?
   insurancePolicyNo String?
+  insuranceType     String?   // e.g. "חובה + מקיף"
+  driverMinAge      String?   // minimum driver age allowed by the policy, e.g. "24"
+  allowedDrivers    String?   // who may drive, e.g. "כל נהג" / "נהגים נקובים"
   insuranceStart    DateTime?
   insuranceEnd      DateTime?
   insurancePhone    String?           // customer service

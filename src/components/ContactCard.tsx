@@ -1,5 +1,5 @@
 "use client";
-import { Check, Copy, Phone, Siren, Truck, Headset } from "lucide-react";
+import { Cake, Check, Copy, Headset, Phone, ShieldCheck, Siren, Truck, UsersRound } from "lucide-react";
 import { useState } from "react";
 import { telHref } from "@/lib/format";
 
@@ -11,8 +11,16 @@ export function ContactCard(props: {
   insurancePhone: string | null;
   roadsidePhone: string | null;
   claimsPhone: string | null;
+  insuranceType?: string | null;
+  driverMinAge?: string | null;
+  allowedDrivers?: string | null;
   auto: boolean;
 }) {
+  const facts = [
+    { label: "סוג ביטוח", value: props.insuranceType, Icon: ShieldCheck },
+    { label: "גיל נהג", value: props.driverMinAge ? `מגיל ${props.driverMinAge}` : null, Icon: Cake },
+    { label: "מי רשאי לנהוג", value: props.allowedDrivers, Icon: UsersRound },
+  ];
   const rows: Row[] = [
     { label: "תאונה / תביעות", phone: props.claimsPhone, Icon: Siren, emphasis: true },
     { label: "גרירה ושירותי דרך", phone: props.roadsidePhone, Icon: Truck },
@@ -22,7 +30,7 @@ export function ContactCard(props: {
     <section className="rounded-[var(--radius-card)] bg-card p-4 shadow-[var(--shadow-card)] ring-1 ring-line sm:p-5">
       <div className="mb-3 flex items-start justify-between gap-2">
         <div>
-          <h2 className="font-display text-lg font-bold">איך יוצרים קשר עם הביטוח</h2>
+          <h2 className="font-display text-lg font-bold">הביטוח</h2>
           <p className="text-sm text-muted">
             {props.company ?? "חברת ביטוח לא הוזנה"}
             {props.policyNo && <> · פוליסה <span className="tabular">{props.policyNo}</span></>}
@@ -30,6 +38,17 @@ export function ContactCard(props: {
         </div>
         {props.auto && <AutoBadge />}
       </div>
+      <dl className="mb-4 grid grid-cols-3 gap-2">
+        {facts.map((f) => (
+          <div key={f.label} className="min-w-0 rounded-xl bg-info-bg/70 px-2.5 py-2 ring-1 ring-il/15">
+            <dt className="flex items-center gap-1 text-[0.7rem] text-muted">
+              <f.Icon className="size-3.5 shrink-0 text-il" aria-hidden /> {f.label}
+            </dt>
+            <dd className={`mt-0.5 text-sm leading-snug font-bold ${f.value ? "" : "font-normal text-muted"}`}>{f.value || "לא הוזן"}</dd>
+          </div>
+        ))}
+      </dl>
+      <h3 className="mb-2 text-sm font-bold text-muted">טלפונים לשעת חירום</h3>
       <ul className="space-y-2">
         {rows.map((r) => (
           <PhoneRow key={r.label} {...r} />

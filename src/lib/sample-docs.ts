@@ -4,6 +4,7 @@ import { formatDate, formatPlate } from "./format";
 type V = {
   plate: string; make: string; model: string; year: number | null; color: string | null; registeredOwner: string;
   testExpiry: Date; insuranceCompany: string | null; insurancePolicyNo: string | null;
+  insuranceType?: string | null; driverMinAge?: string | null; allowedDrivers?: string | null;
   insuranceStart: Date | null; insuranceEnd: Date | null;
   insurancePhone: string | null; roadsidePhone: string | null; claimsPhone: string | null;
 };
@@ -37,8 +38,9 @@ export function sampleDocSvg(type: string, v: V) {
       ["צבע", v.color ?? ""], ["בעלים", v.registeredOwner], ["תוקף הרישיון", formatDate(v.testExpiry)],
     ], "משרד התחבורה · מסמך הדגמה");
   }
-  return frame(`ביטוח חובה ומקיף · ${v.insuranceCompany ?? ""}`, "#B4532A", [
+  return frame(`ביטוח רכב · ${v.insuranceCompany ?? ""}`, "#B4532A", [
     ["מספר פוליסה", v.insurancePolicyNo ?? ""], ["מספר רכב", formatPlate(v.plate)], ["מבוטח", v.registeredOwner],
+    ["סוג ביטוח", v.insuranceType ?? ""], ["גיל נהג מינימלי", v.driverMinAge ? `מגיל ${v.driverMinAge}` : ""], ["רשאים לנהוג", v.allowedDrivers ?? ""],
     ["בתוקף מ־", formatDate(v.insuranceStart)], ["בתוקף עד", formatDate(v.insuranceEnd)],
     ["שירות לקוחות", v.insurancePhone ?? ""], ["גרירה", v.roadsidePhone ?? ""], ["תאונות", v.claimsPhone ?? ""],
   ], "יש להציג מסמך זה לפי דרישה · מסמך הדגמה");

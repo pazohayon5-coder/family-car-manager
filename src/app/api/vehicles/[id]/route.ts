@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db";
 import { digitsOnly } from "@/lib/format";
 
-const TEXT = ["make", "model", "insuranceCompany", "insurancePolicyNo", "insurancePhone", "roadsidePhone", "claimsPhone", "customDrivers"] as const;
+const TEXT = ["make", "model", "insuranceCompany", "insurancePolicyNo", "insuranceType", "driverMinAge", "allowedDrivers", "insurancePhone", "roadsidePhone", "claimsPhone", "customDrivers"] as const;
 const DATES = ["testExpiry", "insuranceStart", "insuranceEnd"] as const;
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {

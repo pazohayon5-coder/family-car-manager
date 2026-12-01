@@ -29,7 +29,7 @@ export function Plate({ plate, size = "md", copy = true }: { plate: string; size
         <span>IL</span>
         <span className="mt-0.5 text-[0.5rem] opacity-80">ישראל</span>
       </span>
-      <span className="tabular flex items-center px-3 font-display font-extrabold tracking-wider text-ink">{text}</span>
+      <span className="tabular flex items-center px-3 font-display font-extrabold tracking-wider whitespace-nowrap text-ink">{text}</span>
       {copy && (
         <span className="flex items-center border-l border-ink/20 px-2 text-ink/70">
           {copied ? <Check className="size-4 text-ok" /> : <Copy className="size-4" />}

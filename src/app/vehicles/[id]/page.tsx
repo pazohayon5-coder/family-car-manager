@@ -66,6 +66,9 @@ export default async function VehiclePage({
     testExpiry: toInputDate(v.testExpiry),
     insuranceCompany: v.insuranceCompany ?? "",
     insurancePolicyNo: v.insurancePolicyNo ?? "",
+    insuranceType: v.insuranceType ?? "",
+    driverMinAge: v.driverMinAge ?? "",
+    allowedDrivers: v.allowedDrivers ?? "",
     insuranceStart: toInputDate(v.insuranceStart),
     insuranceEnd: toInputDate(v.insuranceEnd),
     insurancePhone: v.insurancePhone ?? "",
@@ -122,10 +125,13 @@ export default async function VehiclePage({
           <ContactCard
             company={v.insuranceCompany}
             policyNo={v.insurancePolicyNo}
+            insuranceType={v.insuranceType}
+            driverMinAge={v.driverMinAge}
+            allowedDrivers={v.allowedDrivers}
             insurancePhone={v.insurancePhone}
             roadsidePhone={v.roadsidePhone}
             claimsPhone={v.claimsPhone}
-            auto={auto.some((k) => k.endsWith("Phone"))}
+            auto={auto.some((k) => k.endsWith("Phone") || ["insuranceType", "driverMinAge", "allowedDrivers"].includes(k))}
           />
           <VehicleEditor
             vehicleId={v.id}

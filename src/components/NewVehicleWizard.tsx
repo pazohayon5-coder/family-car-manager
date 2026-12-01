@@ -11,7 +11,7 @@ type HH = { id: string; name: string; fullName: string; color: string; members: 
 type Step = 1 | 2;
 
 const EMPTY: FieldValues = {
-  plate: "", make: "", model: "", year: "", testExpiry: "", insuranceCompany: "", insurancePolicyNo: "",
+  plate: "", make: "", model: "", year: "", testExpiry: "", insuranceCompany: "", insurancePolicyNo: "", insuranceType: "", driverMinAge: "", allowedDrivers: "",
   insuranceStart: "", insuranceEnd: "", insurancePhone: "", roadsidePhone: "", claimsPhone: "",
 };
 
@@ -114,7 +114,7 @@ export function NewVehicleWizard({ households, defaultHousehold }: { households:
         <>
           <section className="rounded-[var(--radius-card)] bg-card p-4 shadow-[var(--shadow-card)] ring-1 ring-line sm:p-5">
             <h2 className="mb-1 font-display text-lg font-bold">מי נוהג ברכב בפועל?</h2>
-            <p className="mb-3 text-sm text-muted">הרכב יירשם על שם דפנה כהן. ההתראות יישלחו לדפנה ולנהגים שתבחרו.</p>
+            <p className="mb-3 text-sm text-muted">הרכב יירשם על שם דפנה. ההתראות יישלחו לדפנה ולנהגים שתבחרו.</p>
             <div className="grid gap-2 sm:grid-cols-2" role="radiogroup">
               {households.map((h) => (
                 <button

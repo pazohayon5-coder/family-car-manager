@@ -43,16 +43,16 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       <AppHeader>
         <div className="mx-auto max-w-6xl px-4 pb-6 sm:px-6">
           <p className="mb-3 text-sm text-white/75">
-            שלום {user?.name.split(" ")[0]}, {isAdmin ? "הנה כל הצי המשפחתי" : `הנה הרכבים של ${user?.household?.name ?? "הבית שלך"}`}
+            שלום {user?.name}, {isAdmin ? "הנה כל הצי המשפחתי" : `הנה הרכבים של ${user?.household?.name ?? "הבית שלך"}`}
           </p>
-          <dl className="grid grid-cols-4 gap-2 sm:gap-3">
-            {stats.map((s) => (
-              <div key={s.label} className="rounded-2xl bg-white/[0.07] px-2 py-3 text-center ring-1 ring-white/10 sm:px-4 sm:text-start">
-                <dt className="flex items-center justify-center gap-1.5 text-[0.7rem] text-white/70 sm:justify-start sm:text-sm">
-                  <s.Icon className={`size-3.5 sm:size-4 ${s.cls}`} aria-hidden />
+          <dl className="grid grid-cols-4 overflow-hidden rounded-2xl bg-white/[0.06] ring-1 ring-white/10">
+            {stats.map((s, i) => (
+              <div key={s.label} className={`flex flex-col items-center px-1 py-2.5 sm:flex-row sm:justify-center sm:gap-3 sm:py-3 ${i ? "border-s border-white/10" : ""}`}>
+                <dd className={`tabular order-first font-display text-2xl leading-none font-extrabold sm:text-3xl ${s.cls}`}>{s.value}</dd>
+                <dt className="mt-1 flex items-center gap-1 text-[0.7rem] whitespace-nowrap text-white/70 sm:mt-0 sm:text-sm">
+                  <s.Icon className={`size-3 sm:size-4 ${s.cls}`} aria-hidden />
                   {s.label}
                 </dt>
-                <dd className={`tabular font-display text-2xl font-extrabold sm:text-3xl ${s.cls}`}>{s.value}</dd>
               </div>
             ))}
           </dl>
@@ -86,7 +86,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             </Link>
           </div>
         ) : (
-          <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <section className="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
             {vehicles.map((v, i) => (
               <VehicleCard
                 key={v.id}
@@ -112,7 +112,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
       <Link
         href="/vehicles/new"
-        className="fixed bottom-5 left-5 z-20 inline-flex min-h-14 items-center gap-2 rounded-full bg-plate px-6 font-display text-lg font-bold text-ink shadow-[0_10px_30px_-8px_rgb(19_32_58/0.55)] ring-2 ring-ink/80 transition hover:-translate-y-0.5 sm:bottom-8 sm:left-8"
+        className="fixed bottom-5 left-5 z-20 inline-flex min-h-13 items-center gap-2 rounded-full bg-plate px-5 font-display text-base font-bold text-ink shadow-[0_10px_30px_-8px_rgb(19_32_58/0.55)] ring-2 ring-ink/80 transition hover:-translate-y-0.5 sm:bottom-8 sm:left-8"
       >
         <Plus className="size-6" aria-hidden /> רכב חדש
       </Link>

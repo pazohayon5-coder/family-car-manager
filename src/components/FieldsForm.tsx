@@ -1,16 +1,16 @@
 "use client";
-import { Pencil } from "lucide-react";
+import { Pencil, Sparkles } from "lucide-react";
 import type { ExtractedFields } from "@/lib/extract-types";
 import { FIELD_LABELS } from "@/lib/extract-types";
 import { formatDate, formatPlate } from "@/lib/format";
-import { AutoBadge } from "./ContactCard";
 
 export type FieldValues = Record<keyof ExtractedFields, string>;
 type K = keyof ExtractedFields;
 
 export const FIELD_GROUPS: { title: string; fields: K[] }[] = [
   { title: "פרטי הרכב", fields: ["plate", "make", "model", "year", "testExpiry"] },
-  { title: "ביטוח", fields: ["insuranceCompany", "insurancePolicyNo", "insuranceStart", "insuranceEnd"] },
+  { title: "ביטוח", fields: ["insuranceCompany", "insuranceType", "insurancePolicyNo", "insuranceStart", "insuranceEnd"] },
+  { title: "מי מותר לנהוג", fields: ["driverMinAge", "allowedDrivers"] },
   { title: "טלפונים של הביטוח", fields: ["claimsPhone", "roadsidePhone", "insurancePhone"] },
 ];
 
@@ -21,6 +21,7 @@ export function display(k: K, v: string) {
   if (!v) return "—";
   if (DATE_FIELDS.includes(k)) return formatDate(v);
   if (k === "plate") return formatPlate(v);
+  if (k === "driverMinAge") return `מגיל ${v}`;
   return v;
 }
 
@@ -38,7 +39,7 @@ export function FieldsForm({
   onToggleEdit?: () => void;
 }) {
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {onToggleEdit && (
         <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-2xl bg-paper px-4">
           <span className="flex items-center gap-2 font-medium">
@@ -53,34 +54,41 @@ export function FieldsForm({
       )}
       {FIELD_GROUPS.map((g) => (
         <fieldset key={g.title}>
-          <legend className="mb-2 font-display text-sm font-bold text-muted">{g.title}</legend>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {g.fields.map((k) => (
-              <div key={k} className={`rounded-xl px-3 py-2 ring-1 ${auto.has(k) && !editing ? "bg-violet-50/60 ring-violet-200" : "bg-card ring-line"}`}>
-                <div className="flex items-center justify-between gap-2">
-                  <label htmlFor={`f-${k}`} className="text-xs text-muted">
-                    {FIELD_LABELS[k]}
-                  </label>
-                  {auto.has(k) && <AutoBadge small />}
-                </div>
-                {editing ? (
+          <legend className="mb-1.5 font-display text-sm font-bold text-muted">{g.title}</legend>
+          {editing ? (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {g.fields.map((k) => (
+                <label key={k} htmlFor={`f-${k}`} className="block rounded-xl bg-card px-3 py-2 ring-1 ring-line">
+                  <span className="text-xs text-muted">{FIELD_LABELS[k]}</span>
                   <input
                     id={`f-${k}`}
                     dir={LTR_FIELDS.includes(k) ? "ltr" : undefined}
-                    type={DATE_FIELDS.includes(k) ? "date" : k === "year" ? "number" : k.endsWith("Phone") ? "tel" : "text"}
+                    type={DATE_FIELDS.includes(k) ? "date" : k === "year" || k === "driverMinAge" ? "number" : k.endsWith("Phone") ? "tel" : "text"}
                     inputMode={k === "plate" ? "numeric" : undefined}
                     value={values[k] ?? ""}
                     onChange={(e) => onChange(k, e.target.value)}
                     className={`mt-0.5 min-h-10 w-full rounded-lg border border-line bg-paper px-2 text-base ${LTR_FIELDS.includes(k) ? "text-end" : ""}`}
                   />
-                ) : (
-                  <div id={`f-${k}`} dir={LTR_FIELDS.includes(k) ? "ltr" : undefined} className={`tabular min-h-8 pt-0.5 font-semibold ${LTR_FIELDS.includes(k) ? "text-end" : ""}`}>
+                </label>
+              ))}
+            </div>
+          ) : (
+            <dl className="divide-y divide-line rounded-xl bg-paper/70 ring-1 ring-line">
+              {g.fields.map((k) => (
+                <div key={k} className="flex min-h-11 items-center justify-between gap-3 px-3 py-1.5">
+                  <dt className="flex items-center gap-1 text-sm text-muted">
+                    {FIELD_LABELS[k]}
+                    {auto.has(k) && (
+                      <Sparkles className="size-3.5 text-violet-500" aria-label="נוצר אוטומטית מהמסמכים" />
+                    )}
+                  </dt>
+                  <dd dir={LTR_FIELDS.includes(k) ? "ltr" : undefined} className="tabular min-w-0 truncate text-end font-semibold">
                     {display(k, values[k])}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
         </fieldset>
       ))}
     </div>

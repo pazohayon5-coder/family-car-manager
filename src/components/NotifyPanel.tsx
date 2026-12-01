@@ -1,5 +1,5 @@
 "use client";
-import { BellRing, CheckCircle2, ExternalLink, Mail, MessageCircle, Send, Smartphone, XCircle } from "lucide-react";
+import { BellRing, ChevronDown, CheckCircle2, ExternalLink, Mail, MessageCircle, Send, Smartphone, XCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { formatDateTime } from "@/lib/format";
@@ -87,20 +87,26 @@ export function NotifyPanel({ vehicleId, recipients, logs }: { vehicleId: string
       >
         <Send className="size-4" /> {pending ? "שולח..." : "שליחת התראת בדיקה עכשיו"}
       </button>
-      {justSent && !pending && <p className="rise mt-2 text-center text-sm text-ok">נשלח. התוצאה מופיעה ביומן למטה.</p>}
+      {justSent && !pending && <p className="rise mt-2 text-center text-sm text-ok">נשלח. התוצאה מופיעה ביומן השליחה.</p>}
 
-      <h3 className="mt-6 mb-2 flex items-center gap-2 font-display font-bold">
-        <BellRing className="size-4" /> יומן שליחה
-      </h3>
-      {logs.length === 0 ? (
-        <p className="rounded-2xl bg-paper px-4 py-6 text-center text-sm text-muted">עדיין לא נשלחו התראות לרכב הזה.</p>
-      ) : (
-        <ul className="space-y-2">
-          {logs.map((l) => (
-            <LogItem key={l.id} l={l} />
-          ))}
-        </ul>
-      )}
+      <details className="group/log mt-5">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-xl bg-paper px-3 font-display font-bold [&::-webkit-details-marker]:hidden">
+          <span className="flex items-center gap-2">
+            <BellRing className="size-4" /> יומן שליחה
+            <span className="tabular rounded-full bg-card px-1.5 text-xs font-medium text-muted ring-1 ring-line">{logs.length}</span>
+          </span>
+          <ChevronDown className="size-5 text-muted transition group-open/log:rotate-180" aria-hidden />
+        </summary>
+        {logs.length === 0 ? (
+          <p className="mt-2 rounded-2xl bg-paper px-4 py-6 text-center text-sm text-muted">עדיין לא נשלחו התראות לרכב הזה.</p>
+        ) : (
+          <ul className="mt-2 space-y-2">
+            {logs.map((l) => (
+              <LogItem key={l.id} l={l} />
+            ))}
+          </ul>
+        )}
+      </details>
     </section>
   );
 }

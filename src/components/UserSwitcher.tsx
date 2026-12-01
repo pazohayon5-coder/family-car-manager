@@ -28,7 +28,7 @@ export function UserSwitcher({ users, activeId }: { users: U[]; activeId: string
         {users.map((u) => (
           <option key={u.id} value={u.id}>
             {u.name}
-            {u.role === "SUPER_ADMIN" ? " · מנהלת ראשית" : u.household ? ` · ${u.household}` : ""}
+            {u.role === "SUPER_ADMIN" ? " · מנהלת ראשית" : u.household && u.household !== u.name ? ` · ${u.household}` : ""}
           </option>
         ))}
       </select>

@@ -11,7 +11,7 @@ const STYLE = {
 export function TestPill({ expiry, large = false }: { expiry: Date | string; large?: boolean }) {
   const s = STYLE[testState(expiry)];
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full font-medium ring-1 ${s.cls} ${large ? "px-3.5 py-1.5 text-base" : "px-2.5 py-1 text-sm"}`}>
+    <span className={`inline-flex items-center gap-1.5 rounded-full font-medium whitespace-nowrap ring-1 ${s.cls} ${large ? "px-3.5 py-1.5 text-base" : "px-2.5 py-1 text-sm"}`}>
       <s.Icon className={large ? "size-5" : "size-4"} aria-hidden />
       <span>
         <span className="sr-only">{s.title}: </span>
