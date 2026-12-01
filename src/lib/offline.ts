@@ -43,6 +43,9 @@ export async function loadDoc(key: string, docId: string, url: string, fileName:
     await putDoc(key, doc);
     return doc;
   } catch {
-    return getDoc(key);
+    // Offline or the file could not be fetched: use the saved copy only if it is this very document,
+    // never an older one (that showed the old sample after a family member replaced it).
+    const cached = await getDoc(key).catch(() => undefined);
+    return cached && cached.docId === docId ? cached : undefined;
   }
 }
