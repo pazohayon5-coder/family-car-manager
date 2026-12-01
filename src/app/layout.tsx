@@ -1,10 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Heebo, Rubik } from "next/font/google";
+// Fonts are bundled from npm (no Google Fonts download at build time, which failed on Vercel).
+import "@fontsource-variable/heebo";
+import "@fontsource-variable/rubik";
 import "./globals.css";
 import { RegisterSW } from "@/components/RegisterSW";
-
-const heebo = Heebo({ subsets: ["hebrew", "latin"], variable: "--font-heebo" });
-const rubik = Rubik({ subsets: ["hebrew", "latin"], variable: "--font-rubik", weight: ["500", "700", "800"] });
 
 export const metadata: Metadata = {
   title: "הצי של דפנה · ניהול רכבי המשפחה",
@@ -21,7 +20,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="he" dir="rtl" className={`${heebo.variable} ${rubik.variable}`}>
+    <html lang="he" dir="rtl">
       <body className="min-h-dvh antialiased">
         {children}
         <RegisterSW />
