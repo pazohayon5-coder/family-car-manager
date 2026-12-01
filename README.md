@@ -1,36 +1,79 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# הצי של דפנה · Family Car Manager
 
-## Getting Started
+אפליקציית ווב בעברית (RTL מלא, מותאמת לטלפון, PWA) לניהול רכבי המשפחה. כל הרכבים רשומים על שם **דפנה כהן**, ובפועל נוהגים בהם הילדים ובני הזוג.
 
-First, run the development server:
+<p>
+  <img src="docs/screenshots/phone-dashboard.png" width="240" alt="מסך ראשי בטלפון">
+  <img src="docs/screenshots/phone-new-vehicle.png" width="240" alt="פתיחת רכב חדש">
+  <img src="docs/screenshots/phone-document-viewer.png" width="240" alt="צפייה במסמך">
+</p>
+<img src="docs/screenshots/desktop-vehicle.png" width="760" alt="מסך רכב במחשב">
+
+## מה יש באפליקציה
+
+- **מסך ראשי:** כרטיס לכל רכב עם לוחית רישוי ישראלית (העתקה בלחיצה), סוג הרכב, מי נוסע בו בפועל, מצב הטסט, וקיצורי דרך לטסט ולביטוח. מונים למעלה (רכבים, טסט בתוקף, מתקרב, פג) וסינון לפי זוג.
+- **החלפת משתמש** בכותרת לצורך הדגמה: דפנה רואה הכל, כל זוג רואה רק את הרכבים שלו.
+- **רכב חדש בשני צעדים:** בוחרים מי נוהג ומעלים תמונה/PDF של הטסט והביטוח. האפליקציה ממלאת לבד מספר רכב, יצרן ודגם, שנה, תוקף טסט, חברת ביטוח, מספר פוליסה, תאריכי ביטוח וטלפונים (תביעות, גרירה, שירות). כל שדה כזה מסומן ✨ "נוצר אוטומטית מהמסמכים", ויש מתג "עריכה ידנית".
+- **מסך רכב וחירום:** מסמכי טסט וביטוח בגישה מיידית, צילום/גלריה/PDF להחלפה, צפייה במסך מלא עם זום, שמירה במכשיר (IndexedDB + Service Worker) לצפייה בלי אינטרנט, ושיתוף בוואטסאפ. כרטיס ביטוח עם חיוג בלחיצה והעתקת טלפון.
+- **תזכורת טסט גמישה:** ברירת מחדל שבועיים לפני, כפתורי ‎+/- שבוע, בחירה מהירה 1 עד 4 שבועות, או תאריך ספציפי. מוצג "ההתראה תישלח בתאריך DD/MM/YYYY".
+- **שליחת התראות** לדפנה ולנהגי הרכב, לפי הסדר: **Push לטלפון ← וואטסאפ ← אימייל**. יומן שליחה לכל רכב מראה מי קיבל, באיזה ערוץ, ולמה ערוץ קודם לא עבד. כפתור "שליחת התראת בדיקה עכשיו".
+
+## הפעלה מקומית
+
+דרוש Node.js 20 ומעלה.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env
+npm run setup      # יוצר את מסד הנתונים SQLite וטוען את נתוני המשפחה
+npm run dev        # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`npm run db:seed` מאפס את הנתונים לנתוני ההתחלה בכל רגע.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### נתוני ההתחלה
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| משתמש | תפקיד | רכבים |
+|---|---|---|
+| דפנה כהן | מנהלת ראשית, בעלת כל הרכבים | כולם |
+| ליאור ופז אוחיון | מנהלי בית / נהגים | טויוטה קורולה, קיה פיקנטו |
+| דור והילה כהן | מנהלי בית / נהגים | יונדאי טוסון, סקודה אוקטביה |
+| הדר ואלדד | מנהלי בית / נהגים | מאזדה 3 |
 
-## Learn More
+הטלפונים, האימיילים ומסמכי הרכבים בנתוני ההתחלה הם **לדוגמה בלבד**. כדי להדגים את כל הערוצים: לדפנה מוגדר Push מדומה, לרוב הנהגים יש טלפון (וואטסאפ), ולאלדד אין טלפון ולכן הוא מקבל אימייל.
 
-To learn more about Next.js, take a look at the following resources:
+## משתני סביבה
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+כולם אופציונליים. בלי מפתחות, כל ערוץ עובד במצב הדגמה ונרשם ביומן כ"הדגמה".
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| משתנה | מה הוא מפעיל |
+|---|---|
+| `DATABASE_URL` | קובץ SQLite (ברירת מחדל `file:./dev.db`) |
+| `APP_URL` | הכתובת שתופיע בהודעות וואטסאפ/אימייל |
+| `ANTHROPIC_API_KEY` | חילוץ פרטים מהמסמכים בעזרת Claude (תמונות ו-PDF). בלעדיו: OCR בדפדפן (Tesseract, עברית+אנגלית) ופענוח טקסט, ואם לא זוהה כלום, פרטים לדוגמה שאפשר לערוך |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | התראות Push אמיתיות. יוצרים עם `npx web-push generate-vapid-keys`, ואז במסך רכב לוחצים "הפעלה במכשיר הזה" |
+| `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | שליחה דרך WhatsApp Cloud API. בלעדיהם נוצר קישור `wa.me` עם ההודעה המוכנה |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | שליחת אימייל |
+| `CRON_SECRET` | מגן על נקודת הבדיקה היומית |
 
-## Deploy on Vercel
+## תזכורות אוטומטיות
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+פעם ביום יש לקרוא ל:
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```
+GET /api/cron/reminders?key=<CRON_SECRET>
+```
+
+הנקודה שולחת כל תזכורת שהתאריך שלה הגיע ועדיין לא נשלחה עבור תאריך הטסט הנוכחי (לא נשלחת פעמיים). אפשר להפעיל מ-cron בשרת, מ-Vercel Cron או מ-GitHub Action.
+
+## מבנה
+
+- `prisma/schema.prisma`: `User`, `Household`, `Vehicle`, `Document`, `ReminderRule`, `NotificationLog`
+- `prisma/seed.ts`: נתוני המשפחה ומסמכי דוגמה
+- `src/lib/extract.ts`: חילוץ מהמסמכים (Claude, פענוח טקסט, מצב הדגמה)
+- `src/lib/notify.ts`: שליחת התראות לפי סדר הערוצים
+- `src/app/api/*`: נקודות API
+- `public/sw.js`: Service Worker לעבודה בלי רשת ול-Push
+- קבצים שמועלים נשמרים ב-`public/uploads` ומוגשים דרך `/api/files/...`
+
+טכנולוגיות: Next.js (App Router), TypeScript, Tailwind CSS, Lucide, Prisma + SQLite, גופנים Rubik ו-Heebo.

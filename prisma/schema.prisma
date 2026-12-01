@@ -1,0 +1,93 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Household {
+  id        String    @id @default(cuid())
+  name      String    // e.g. "ליאור ופז"
+  fullName  String    // e.g. "ליאור ופז אוחיון"
+  color     String    @default("#14213D")
+  users     User[]
+  vehicles  Vehicle[]
+  createdAt DateTime  @default(now())
+}
+
+model User {
+  id               String            @id @default(cuid())
+  name             String
+  role             String            // SUPER_ADMIN | HOUSEHOLD_ADMIN
+  phone            String?
+  email            String?
+  pushSubscription String?           // JSON of a Web Push subscription, or "simulated"
+  householdId      String?
+  household        Household?        @relation(fields: [householdId], references: [id])
+  notifications    NotificationLog[]
+  createdAt        DateTime          @default(now())
+}
+
+model Vehicle {
+  id                String            @id @default(cuid())
+  plate             String            @unique
+  make              String
+  model             String
+  year              Int?
+  color             String?
+  householdId       String?
+  household         Household?        @relation(fields: [householdId], references: [id])
+  customDrivers     String?           // free-text drivers when not a household
+  registeredOwner   String            @default("דפנה כהן")
+  testExpiry        DateTime
+  insuranceCompany  String?
+  insurancePolicyNo String?
+  insuranceStart    DateTime?
+  insuranceEnd      DateTime?
+  insurancePhone    String?           // customer service
+  roadsidePhone     String?           // גרירה / שירותי דרך
+  claimsPhone       String?           // מוקד תביעות / תאונות
+  autoFields        String            @default("[]") // JSON array of field names generated from documents
+  documents         Document[]
+  reminder          ReminderRule?
+  notifications     NotificationLog[]
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+}
+
+model Document {
+  id         String   @id @default(cuid())
+  vehicleId  String
+  vehicle    Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  type       String   // TEST | INSURANCE
+  filePath   String   // relative to /public/uploads
+  fileName   String
+  mimeType   String
+  uploadedAt DateTime @default(now())
+}
+
+model ReminderRule {
+  id           String    @id @default(cuid())
+  vehicleId    String    @unique
+  vehicle      Vehicle   @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  mode         String    @default("WEEKS") // WEEKS | DATE
+  weeksBefore  Int       @default(2)
+  specificDate DateTime?
+  lastSentFor  DateTime? // testExpiry the last automatic reminder was sent for
+}
+
+model NotificationLog {
+  id        String   @id @default(cuid())
+  vehicleId String
+  vehicle   Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  channel   String   // PUSH | WHATSAPP | EMAIL | NONE
+  status    String   // SENT | SIMULATED | FAILED
+  trigger   String   @default("MANUAL") // MANUAL | SCHEDULED
+  message   String
+  detail    String?  // attempts chain, wa.me link, errors
+  createdAt DateTime @default(now())
+}

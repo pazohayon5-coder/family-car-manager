@@ -1,0 +1,223 @@
+"use client";
+import { Camera, Download, FileText, ImageUp, Maximize2, Share2, ShieldCheck, WifiOff, X, ZoomIn, ZoomOut } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { fileUrl, formatDate, formatPlate } from "@/lib/format";
+import { loadDoc, type CachedDoc } from "@/lib/offline";
+
+export type VaultDoc = { id: string; type: "TEST" | "INSURANCE"; filePath: string; fileName: string; mimeType: string; uploadedAt: string };
+
+const META = {
+  TEST: { title: "טסט", sub: "רישיון רכב", Icon: FileText, tone: "bg-ink text-white", ring: "ring-ink" },
+  INSURANCE: { title: "ביטוח", sub: "פוליסה / תעודת ביטוח", Icon: ShieldCheck, tone: "bg-[#b4532a] text-white", ring: "ring-[#b4532a]" },
+} as const;
+
+export function DocumentVault({
+  vehicleId,
+  plate,
+  docs,
+  openInitially,
+}: {
+  vehicleId: string;
+  plate: string;
+  docs: VaultDoc[];
+  openInitially?: "TEST" | "INSURANCE";
+}) {
+  const [cache, setCache] = useState<Record<string, CachedDoc | undefined>>({});
+  const [viewer, setViewer] = useState<"TEST" | "INSURANCE" | null>(openInitially ?? null);
+  const [offline, setOffline] = useState(false);
+
+  useEffect(() => {
+    setOffline(!navigator.onLine);
+    const on = () => setOffline(false);
+    const off = () => setOffline(true);
+    window.addEventListener("online", on);
+    window.addEventListener("offline", off);
+    return () => {
+      window.removeEventListener("online", on);
+      window.removeEventListener("offline", off);
+    };
+  }, []);
+
+  useEffect(() => {
+    // keep every document of this vehicle available offline
+    docs.forEach(async (d) => {
+      const c = await loadDoc(`${vehicleId}:${d.type}`, fileUrl(d.filePath), d.fileName, d.mimeType);
+      setCache((p) => ({ ...p, [d.type]: c }));
+    });
+  }, [docs, vehicleId]);
+
+  return (
+    <section id="vault" className="rounded-[var(--radius-card)] bg-card p-4 shadow-[var(--shadow-card)] ring-1 ring-line sm:p-5">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-display text-lg font-bold">מסמכים לחירום</h2>
+        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${offline ? "bg-warn-bg text-warn" : "bg-ok-bg text-ok"}`}>
+          <WifiOff className="size-3.5" aria-hidden />
+          {offline ? "אין רשת · מוצג מהמכשיר" : "נשמר במכשיר לצפייה בלי אינטרנט"}
+        </span>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {(["TEST", "INSURANCE"] as const).map((t) => (
+          <Slot
+            key={t}
+            type={t}
+            vehicleId={vehicleId}
+            plate={plate}
+            doc={docs.find((d) => d.type === t)}
+            cached={cache[t]}
+            onOpen={() => setViewer(t)}
+          />
+        ))}
+      </div>
+      {viewer && (
+        <Viewer
+          title={`${META[viewer].title} · ${formatPlate(plate)}`}
+          doc={docs.find((d) => d.type === viewer)}
+          cached={cache[viewer]}
+          onClose={() => setViewer(null)}
+        />
+      )}
+    </section>
+  );
+}
+
+function useObjectUrl(cached?: CachedDoc, fallback?: string) {
+  const [url, setUrl] = useState<string | undefined>(fallback);
+  useEffect(() => {
+    if (!cached) return setUrl(fallback);
+    const u = URL.createObjectURL(cached.blob);
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [cached, fallback]);
+  return url;
+}
+
+function Slot({ type, vehicleId, plate, doc, cached, onOpen }: { type: "TEST" | "INSURANCE"; vehicleId: string; plate: string; doc?: VaultDoc; cached?: CachedDoc; onOpen: () => void }) {
+  const m = META[type];
+  const router = useRouter();
+  const camRef = useRef<HTMLInputElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const preview = useObjectUrl(cached, doc ? fileUrl(doc.filePath) : undefined);
+  const isPdf = doc?.mimeType === "application/pdf";
+
+  async function upload(file?: File) {
+    if (!file) return;
+    setBusy(true);
+    const fd = new FormData();
+    fd.set("type", type);
+    fd.set("file", file);
+    await fetch(`/api/vehicles/${vehicleId}/documents`, { method: "POST", body: fd });
+    setBusy(false);
+    router.refresh();
+  }
+
+  async function share() {
+    if (!doc) return;
+    const text = `${m.title} לרכב ${plate}`;
+    try {
+      const blob = cached?.blob ?? (await (await fetch(fileUrl(doc.filePath))).blob());
+      const file = new File([blob], doc.fileName, { type: doc.mimeType });
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: text, text });
+        return;
+      }
+    } catch {}
+    const link = `${location.origin}${fileUrl(doc.filePath)}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(`${text}: ${link}`)}`, "_blank");
+  }
+
+  return (
+    <div className={`overflow-hidden rounded-2xl ring-2 ${m.ring}`}>
+      <div className={`flex items-center justify-between px-4 py-3 ${m.tone}`}>
+        <div className="flex items-center gap-2">
+          <m.Icon className="size-6" aria-hidden />
+          <div className="leading-tight">
+            <div className="font-display text-xl font-extrabold">{m.title}</div>
+            <div className="text-xs opacity-80">{m.sub}</div>
+          </div>
+        </div>
+        {doc && <span className="text-xs opacity-80">עודכן {formatDate(doc.uploadedAt)}</span>}
+      </div>
+
+      {doc ? (
+        <button type="button" onClick={onOpen} className="group relative block h-44 w-full bg-paper" aria-label={`פתיחת ${m.title} במסך מלא`}>
+          {isPdf ? (
+            <span className="grid h-full place-items-center text-muted">
+              <FileText className="size-12" /> PDF · {doc.fileName}
+            </span>
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={preview} alt={`${m.title} של רכב ${plate}`} className="h-full w-full object-contain p-2" />
+          )}
+          <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-ink/85 px-3 py-1.5 text-sm text-white opacity-90 group-hover:opacity-100">
+            <Maximize2 className="size-4" /> הצגה
+          </span>
+        </button>
+      ) : (
+        <div className="grid h-44 place-items-center bg-paper px-4 text-center text-muted">
+          <div>
+            <m.Icon className="mx-auto size-10 opacity-40" />
+            <p className="mt-2">עדיין לא הועלה {m.title}</p>
+          </div>
+        </div>
+      )}
+
+      <div className="grid grid-cols-3 divide-x divide-x-reverse divide-line border-t border-line bg-card text-sm">
+        <button type="button" onClick={() => camRef.current?.click()} disabled={busy} className="flex min-h-12 flex-col items-center justify-center gap-0.5 hover:bg-paper">
+          <Camera className="size-4" /> מצלמה
+        </button>
+        <button type="button" onClick={() => fileRef.current?.click()} disabled={busy} className="flex min-h-12 flex-col items-center justify-center gap-0.5 hover:bg-paper">
+          <ImageUp className="size-4" /> {busy ? "מעלה..." : doc ? "החלפה" : "העלאה"}
+        </button>
+        <button type="button" onClick={share} disabled={!doc} className="flex min-h-12 flex-col items-center justify-center gap-0.5 text-[#128c4a] hover:bg-paper disabled:opacity-40">
+          <Share2 className="size-4" /> וואטסאפ
+        </button>
+      </div>
+      <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => upload(e.target.files?.[0])} />
+      <input ref={fileRef} type="file" accept="image/*,application/pdf" hidden onChange={(e) => upload(e.target.files?.[0])} />
+    </div>
+  );
+}
+
+function Viewer({ title, doc, cached, onClose }: { title: string; doc?: VaultDoc; cached?: CachedDoc; onClose: () => void }) {
+  const [zoom, setZoom] = useState(1);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const url = useObjectUrl(cached, doc ? fileUrl(doc.filePath) : undefined);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", k);
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", k);
+      document.body.style.overflow = "";
+    };
+  }, [onClose]);
+  if (!doc || !mounted) return null;
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-50 flex flex-col bg-[#06080d] text-white">
+      <div className="flex items-center justify-between gap-2 p-3">
+        <span className="font-display text-lg font-bold">{title}</span>
+        <div className="flex items-center gap-1">
+          <button className="grid size-11 place-items-center rounded-full hover:bg-white/10" onClick={() => setZoom((z) => Math.min(4, z + 0.5))} aria-label="הגדלה"><ZoomIn /></button>
+          <button className="grid size-11 place-items-center rounded-full hover:bg-white/10" onClick={() => setZoom((z) => Math.max(1, z - 0.5))} aria-label="הקטנה"><ZoomOut /></button>
+          <a className="grid size-11 place-items-center rounded-full hover:bg-white/10" href={url} download={doc.fileName} aria-label="הורדה"><Download /></a>
+          <button className="grid size-11 place-items-center rounded-full bg-white/10 hover:bg-white/20" onClick={onClose} aria-label="סגירה"><X /></button>
+        </div>
+      </div>
+      <div className="flex-1 overflow-auto">
+        {doc.mimeType === "application/pdf" ? (
+          <iframe src={url} title={title} className="h-full w-full bg-white" />
+        ) : (
+          <div className="grid min-h-full place-items-center p-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={url} alt={title} style={{ width: `${zoom * 100}%`, maxWidth: zoom === 1 ? "56rem" : "none" }} className="h-auto transition-[width]" onDoubleClick={() => setZoom((z) => (z === 1 ? 2 : 1))} />
+          </div>
+        )}
+      </div>
+    </div>,
+    document.body,
+  );
+}
