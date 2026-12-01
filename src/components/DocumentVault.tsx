@@ -4,9 +4,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { fileUrl, formatDate, formatPlate } from "@/lib/format";
+import { compressImage } from "@/lib/compress";
 import { loadDoc, type CachedDoc } from "@/lib/offline";
 
-export type VaultDoc = { id: string; type: "TEST" | "INSURANCE"; filePath: string; fileName: string; mimeType: string; uploadedAt: string };
+export type VaultDoc = { id: string; type: "TEST" | "INSURANCE"; fileName: string; mimeType: string; uploadedAt: string };
 
 const META = {
   TEST: { title: "טסט", sub: "רישיון רכב", Icon: FileText, tone: "bg-ink text-white", ring: "ring-ink" },
@@ -43,7 +44,7 @@ export function DocumentVault({
   useEffect(() => {
     // keep every document of this vehicle available offline
     docs.forEach(async (d) => {
-      const c = await loadDoc(`${vehicleId}:${d.type}`, fileUrl(d.filePath), d.fileName, d.mimeType);
+      const c = await loadDoc(`${vehicleId}:${d.type}`, d.id, fileUrl(d.id), d.fileName, d.mimeType);
       setCache((p) => ({ ...p, [d.type]: c }));
     });
   }, [docs, vehicleId]);
@@ -99,16 +100,19 @@ function Slot({ type, vehicleId, plate, doc, cached, onOpen }: { type: "TEST" | 
   const camRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  const preview = useObjectUrl(cached, doc ? fileUrl(doc.filePath) : undefined);
+  const [err, setErr] = useState("");
+  const preview = useObjectUrl(cached, doc ? fileUrl(doc.id) : undefined);
   const isPdf = doc?.mimeType === "application/pdf";
 
   async function upload(file?: File) {
     if (!file) return;
     setBusy(true);
+    setErr("");
     const fd = new FormData();
     fd.set("type", type);
-    fd.set("file", file);
-    await fetch(`/api/vehicles/${vehicleId}/documents`, { method: "POST", body: fd });
+    fd.set("file", await compressImage(file));
+    const res = await fetch(`/api/vehicles/${vehicleId}/documents`, { method: "POST", body: fd });
+    if (!res.ok) setErr("ההעלאה לא הצליחה. נסו שוב או בחרו קובץ קטן יותר.");
     setBusy(false);
     router.refresh();
   }
@@ -117,14 +121,14 @@ function Slot({ type, vehicleId, plate, doc, cached, onOpen }: { type: "TEST" | 
     if (!doc) return;
     const text = `${m.title} לרכב ${plate}`;
     try {
-      const blob = cached?.blob ?? (await (await fetch(fileUrl(doc.filePath))).blob());
+      const blob = cached?.blob ?? (await (await fetch(fileUrl(doc.id))).blob());
       const file = new File([blob], doc.fileName, { type: doc.mimeType });
       if (navigator.canShare?.({ files: [file] })) {
         await navigator.share({ files: [file], title: text, text });
         return;
       }
     } catch {}
-    const link = `${location.origin}${fileUrl(doc.filePath)}`;
+    const link = `${location.origin}${fileUrl(doc.id)}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(`${text}: ${link}`)}`, "_blank");
   }
 
@@ -175,6 +179,7 @@ function Slot({ type, vehicleId, plate, doc, cached, onOpen }: { type: "TEST" | 
           <Share2 className="size-4" /> וואטסאפ
         </button>
       </div>
+      {err && <p className="bg-bad-bg px-3 py-2 text-sm text-bad">{err}</p>}
       <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => upload(e.target.files?.[0])} />
       <input ref={fileRef} type="file" accept="image/*,application/pdf" hidden onChange={(e) => upload(e.target.files?.[0])} />
     </div>
@@ -185,7 +190,7 @@ function Viewer({ title, doc, cached, onClose }: { title: string; doc?: VaultDoc
   const [zoom, setZoom] = useState(1);
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
-  const url = useObjectUrl(cached, doc ? fileUrl(doc.filePath) : undefined);
+  const url = useObjectUrl(cached, doc ? fileUrl(doc.id) : undefined);
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", k);

@@ -18,18 +18,22 @@
 - **תזכורת טסט גמישה:** ברירת מחדל שבועיים לפני, כפתורי ‎+/- שבוע, בחירה מהירה 1 עד 4 שבועות, או תאריך ספציפי. מוצג "ההתראה תישלח בתאריך DD/MM/YYYY".
 - **שליחת התראות** לדפנה ולנהגי הרכב, לפי הסדר: **Push לטלפון ← וואטסאפ ← אימייל**. יומן שליחה לכל רכב מראה מי קיבל, באיזה ערוץ, ולמה ערוץ קודם לא עבד. כפתור "שליחת התראת בדיקה עכשיו".
 
-## הפעלה מקומית
+## העלאה לאינטרנט (חינם)
 
-דרוש Node.js 20 ומעלה.
+👉 **[מדריך צעד אחרי צעד בעברית: DEPLOY.md](DEPLOY.md)**. מתאים גם למי שלא מתכנת. Vercel מארח את האפליקציה, Neon הוא מסד הנתונים ו-Vercel Blob שומר את המסמכים, הכל בתוכניות החינמיות.
+
+## הפעלה מקומית (למפתחים)
+
+דרוש Node.js 20 ומעלה ומסד PostgreSQL. אפשר מקומי, או מסד חינמי ב-Neon: מדביקים את כתובת החיבור גם ב-`DATABASE_URL` וגם ב-`DATABASE_URL_UNPOOLED`.
 
 ```bash
 npm install
-cp .env.example .env
-npm run setup      # יוצר את מסד הנתונים SQLite וטוען את נתוני המשפחה
-npm run dev        # http://localhost:3000
+cp .env.example .env   # מעדכנים את כתובת מסד הנתונים
+npm run setup          # יוצר טבלאות וטוען את נתוני המשפחה (רק אם המסד ריק)
+npm run dev            # http://localhost:3000
 ```
 
-`npm run db:seed` מאפס את הנתונים לנתוני ההתחלה בכל רגע.
+`npm run db:reset` מאפס את הנתונים לנתוני ההתחלה. `npm run build` מעדכן את מבנה המסד, טוען נתוני התחלה אם המסד ריק, ובונה את האפליקציה (כך זה רץ גם ב-Vercel).
 
 ### נתוני ההתחלה
 
@@ -48,13 +52,15 @@ npm run dev        # http://localhost:3000
 
 | משתנה | מה הוא מפעיל |
 |---|---|
-| `DATABASE_URL` | קובץ SQLite (ברירת מחדל `file:./dev.db`) |
-| `APP_URL` | הכתובת שתופיע בהודעות וואטסאפ/אימייל |
+| `DATABASE_URL`, `DATABASE_URL_UNPOOLED` | חיבור ל-PostgreSQL. ב-Vercel ממולאים לבד כשמחברים Neon |
+| `BLOB_READ_WRITE_TOKEN` | אחסון מסמכים ב-Vercel Blob. ממולא לבד כשמחברים Blob. בלעדיו (מקומית) הקבצים נשמרים ב-`public/uploads` |
+| `APP_PASSWORD` | סיסמה משפחתית לכל האפליקציה. מומלץ מאוד כשהאפליקציה באינטרנט |
+| `APP_URL` | הכתובת שתופיע בהודעות וואטסאפ/אימייל (ב-Vercel נלקחת אוטומטית) |
 | `ANTHROPIC_API_KEY` | חילוץ פרטים מהמסמכים בעזרת Claude (תמונות ו-PDF). בלעדיו: OCR בדפדפן (Tesseract, עברית+אנגלית) ופענוח טקסט, ואם לא זוהה כלום, פרטים לדוגמה שאפשר לערוך |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | התראות Push אמיתיות. יוצרים עם `npx web-push generate-vapid-keys`, ואז במסך רכב לוחצים "הפעלה במכשיר הזה" |
 | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | שליחה דרך WhatsApp Cloud API. בלעדיהם נוצר קישור `wa.me` עם ההודעה המוכנה |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | שליחת אימייל |
-| `CRON_SECRET` | מגן על נקודת הבדיקה היומית |
+| `CRON_SECRET` | מגן על נקודת הבדיקה היומית. Vercel Cron שולח אותו לבד |
 
 ## תזכורות אוטומטיות
 
@@ -64,16 +70,19 @@ npm run dev        # http://localhost:3000
 GET /api/cron/reminders?key=<CRON_SECRET>
 ```
 
-הנקודה שולחת כל תזכורת שהתאריך שלה הגיע ועדיין לא נשלחה עבור תאריך הטסט הנוכחי (לא נשלחת פעמיים). אפשר להפעיל מ-cron בשרת, מ-Vercel Cron או מ-GitHub Action.
+הנקודה שולחת כל תזכורת שהתאריך שלה הגיע ועדיין לא נשלחה עבור תאריך הטסט הנוכחי (לא נשלחת פעמיים). ב-Vercel זה מוגדר כבר ב-`vercel.json` ורץ כל בוקר ב-05:00 UTC.
 
 ## מבנה
 
 - `prisma/schema.prisma`: `User`, `Household`, `Vehicle`, `Document`, `ReminderRule`, `NotificationLog`
-- `prisma/seed.ts`: נתוני המשפחה ומסמכי דוגמה
+- `prisma/seed.ts`: נתוני המשפחה (נטענים רק כשהמסד ריק)
+- `src/lib/sample-docs.ts`: מסמכי הדוגמה, נוצרים בזמן אמת
+- `src/lib/storage.ts`: שמירת מסמכים (Vercel Blob או תיקייה מקומית)
+- `src/middleware.ts`: הסיסמה המשפחתית
 - `src/lib/extract.ts`: חילוץ מהמסמכים (Claude, פענוח טקסט, מצב הדגמה)
 - `src/lib/notify.ts`: שליחת התראות לפי סדר הערוצים
 - `src/app/api/*`: נקודות API
 - `public/sw.js`: Service Worker לעבודה בלי רשת ול-Push
-- קבצים שמועלים נשמרים ב-`public/uploads` ומוגשים דרך `/api/files/...`
+- מסמכים מוגשים תמיד דרך `/api/files/<id>` (מאותו דומיין, כדי שאפשר יהיה לשמור אותם לצפייה בלי רשת)
 
-טכנולוגיות: Next.js (App Router), TypeScript, Tailwind CSS, Lucide, Prisma + SQLite, גופנים Rubik ו-Heebo.
+טכנולוגיות: Next.js (App Router), TypeScript, Tailwind CSS, Lucide, Prisma + PostgreSQL, גופנים Rubik ו-Heebo.

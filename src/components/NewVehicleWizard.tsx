@@ -3,6 +3,7 @@ import { Camera, Check, FileText, ImageUp, Loader2, ShieldCheck, Sparkles, UserP
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { ExtractionResult } from "@/lib/extract-types";
+import { compressImage } from "@/lib/compress";
 import { toInputDate } from "@/lib/format";
 import { FieldsForm, type FieldValues } from "./FieldsForm";
 
@@ -259,6 +260,7 @@ function DropSlot({ title, Icon, tone, file, onFile }: { title: string; Icon: ty
   const gal = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<string>();
   const [over, setOver] = useState(false);
+  const pick = async (f?: File | null) => onFile(f ? await compressImage(f) : null);
 
   useEffect(() => {
     if (!file || !file.type.startsWith("image/")) return setPreview(undefined);
@@ -277,7 +279,7 @@ function DropSlot({ title, Icon, tone, file, onFile }: { title: string; Icon: ty
       onDrop={(e) => {
         e.preventDefault();
         setOver(false);
-        onFile(e.dataTransfer.files?.[0] ?? null);
+        pick(e.dataTransfer.files?.[0]);
       }}
       className={`overflow-hidden rounded-2xl ring-2 transition ${file ? "ring-ok" : over ? "ring-ink" : "ring-line"}`}
     >
@@ -313,8 +315,8 @@ function DropSlot({ title, Icon, tone, file, onFile }: { title: string; Icon: ty
           <ImageUp className="size-4" /> גלריה / PDF
         </button>
       </div>
-      <input ref={cam} type="file" accept="image/*" capture="environment" hidden onChange={(e) => onFile(e.target.files?.[0] ?? null)} />
-      <input ref={gal} type="file" accept="image/*,application/pdf" hidden onChange={(e) => onFile(e.target.files?.[0] ?? null)} />
+      <input ref={cam} type="file" accept="image/*" capture="environment" hidden onChange={(e) => pick(e.target.files?.[0])} />
+      <input ref={gal} type="file" accept="image/*,application/pdf" hidden onChange={(e) => pick(e.target.files?.[0])} />
     </div>
   );
 }

@@ -76,7 +76,7 @@ export function waNumber(phone: string) {
   return d;
 }
 
-/** URL the browser uses to load an uploaded file (served by /api/files so it also works after `next build`). */
-export function fileUrl(filePath: string) {
-  return `/api/files/${encodeURIComponent(filePath)}`;
+/** URL the browser uses to load a vehicle document (always same-origin, via /api/files/<documentId>). */
+export function fileUrl(documentId: string) {
+  return `/api/files/${documentId}`;
 }

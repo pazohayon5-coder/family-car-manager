@@ -1,9 +1,5 @@
 import { PrismaClient } from "@prisma/client";
-import { mkdir, writeFile } from "fs/promises";
-import path from "path";
-
 const prisma = new PrismaClient();
-const UPLOADS = path.join(process.cwd(), "public", "uploads");
 
 function inDays(n: number) {
   const d = new Date();
@@ -11,30 +7,6 @@ function inDays(n: number) {
   d.setDate(d.getDate() + n);
   return d;
 }
-const fmt = (d: Date) =>
-  `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
-const plateFmt = (p: string) =>
-  p.length === 7 ? `${p.slice(0, 2)}-${p.slice(2, 5)}-${p.slice(5)}` : `${p.slice(0, 3)}-${p.slice(3, 5)}-${p.slice(5)}`;
-
-function svgFrame(title: string, color: string, rows: [string, string][], footer: string) {
-  const lines = rows
-    .map(
-      ([k, v], i) => `
-    <text x="740" y="${190 + i * 58}" font-size="24" fill="#5b6475" text-anchor="end">${k}</text>
-    <text x="440" y="${190 + i * 58}" font-size="28" font-weight="700" fill="#14213D" text-anchor="end">${v}</text>`,
-    )
-    .join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="${260 + rows.length * 58}" viewBox="0 0 800 ${260 + rows.length * 58}" font-family="Rubik, Heebo, Arial, sans-serif">
-  <rect width="100%" height="100%" rx="24" fill="#fbfaf6"/>
-  <rect width="100%" height="110" rx="24" fill="${color}"/>
-  <rect y="86" width="100%" height="24" fill="${color}"/>
-  <text x="760" y="70" font-size="38" font-weight="800" fill="#fff" text-anchor="end">${title}</text>
-  <text x="40" y="70" font-size="20" fill="#ffffffcc">מסמך לדוגמה</text>
-  ${lines}
-  <text x="400" y="${230 + rows.length * 58}" font-size="20" fill="#8a92a3" text-anchor="middle">${footer}</text>
-</svg>`;
-}
-
 type Seed = {
   plate: string; make: string; model: string; year: number; color: string; testDays: number;
   insurer: string; policy: string; phone: string; roadside: string; claims: string;
@@ -42,13 +14,17 @@ type Seed = {
 };
 
 async function main() {
+  const reset = process.argv.includes("--reset");
+  if (!reset && (await prisma.user.count()) > 0) {
+    console.log("Database already has data – skipping seed (run `npm run db:reset` to start over).");
+    return;
+  }
   await prisma.notificationLog.deleteMany();
   await prisma.reminderRule.deleteMany();
   await prisma.document.deleteMany();
   await prisma.vehicle.deleteMany();
   await prisma.user.deleteMany();
   await prisma.household.deleteMany();
-  await mkdir(UPLOADS, { recursive: true });
 
   const h1 = await prisma.household.create({ data: { name: "ליאור ופז", fullName: "ליאור ופז אוחיון", color: "#2E6FDB" } });
   const h2 = await prisma.household.create({ data: { name: "דור והילה", fullName: "דור והילה כהן", color: "#0E9F6E" } });
@@ -87,21 +63,10 @@ async function main() {
         autoFields: JSON.stringify(["plate", "make", "model", "year", "testExpiry", "insuranceCompany", "insurancePolicyNo", "insuranceStart", "insuranceEnd", "insurancePhone", "roadsidePhone", "claimsPhone"]),
       },
     });
-    const testSvg = svgFrame("רישיון רכב", "#14213D", [
-      ["מספר רכב", plateFmt(s.plate)], ["תוצר", s.make], ["דגם", s.model], ["שנת ייצור", String(s.year)],
-      ["צבע", s.color], ["בעלים", "דפנה כהן"], ["תוקף הרישיון", fmt(testExpiry)],
-    ], "משרד התחבורה · מסמך הדגמה");
-    const insSvg = svgFrame(`ביטוח חובה ומקיף · ${s.insurer}`, "#B4532A", [
-      ["מספר פוליסה", s.policy], ["מספר רכב", plateFmt(s.plate)], ["מבוטח", "דפנה כהן"],
-      ["בתוקף מ־", fmt(insuranceStart)], ["בתוקף עד", fmt(insuranceEnd)],
-      ["שירות לקוחות", s.phone], ["גרירה", s.roadside], ["תאונות", s.claims],
-    ], "יש להציג מסמך זה לפי דרישה · מסמך הדגמה");
-    await writeFile(path.join(UPLOADS, `seed-test-${s.plate}.svg`), testSvg);
-    await writeFile(path.join(UPLOADS, `seed-ins-${s.plate}.svg`), insSvg);
     await prisma.document.createMany({
       data: [
-        { vehicleId: v.id, type: "TEST", filePath: `seed-test-${s.plate}.svg`, fileName: `רישיון-רכב-${s.plate}.svg`, mimeType: "image/svg+xml" },
-        { vehicleId: v.id, type: "INSURANCE", filePath: `seed-ins-${s.plate}.svg`, fileName: `ביטוח-${s.plate}.svg`, mimeType: "image/svg+xml" },
+        { vehicleId: v.id, type: "TEST", filePath: "sample:TEST", fileName: `רישיון-רכב-${s.plate}.svg`, mimeType: "image/svg+xml" },
+        { vehicleId: v.id, type: "INSURANCE", filePath: "sample:INSURANCE", fileName: `ביטוח-${s.plate}.svg`, mimeType: "image/svg+xml" },
       ],
     });
     await prisma.reminderRule.create({
