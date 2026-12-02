@@ -118,15 +118,19 @@ export function NewVehicleWizard({
       setPhase("מסדר את הפרטים...");
       return { testText, insuranceText };
     };
-    const send = async (texts: {
-      testText: string;
-      insuranceText: string;
-    }): Promise<ExtractionResult | null> => {
+    const send = async (
+      texts: {
+        testText: string;
+        insuranceText: string;
+      },
+      skipAi = false,
+    ): Promise<ExtractionResult | null> => {
       const fd = new FormData();
       if (testFile) fd.set("test", testFile);
       if (insFile) fd.set("insurance", insFile);
       fd.set("testText", texts.testText);
       fd.set("insuranceText", texts.insuranceText);
+      if (skipAi) fd.set("skipAi", "1");
       try {
         const res = await fetch("/api/extract", { method: "POST", body: fd });
         return res.ok ? ((await res.json()) as ExtractionResult) : null;
@@ -146,7 +150,7 @@ export function NewVehicleWizard({
       // Smart reading failed: read the photos here in the browser instead, so the family still gets the details.
       if (!r || r.aiProblem) {
         problem = r?.aiProblem || "הקריאה החכמה לא הגיבה.";
-        r = await send(await readInBrowser());
+        r = await send(await readInBrowser(), true);
       }
     } else {
       r = await send(await readInBrowser());
