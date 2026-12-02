@@ -54,24 +54,45 @@ export function NewVehicleWizard({ households, defaultHousehold }: { households:
     setStep(2);
     setError("");
     setResult(null);
-    let testText = "";
-    let insuranceText = "";
+    const readInBrowser = async () => {
+      setPhase("מזהה טקסט מהתמונות...");
+      const testText = await withTimeout(ocr(testFile, (p) => setPhase(`מזהה טקסט מהטסט... ${Math.round(p * 100)}%`)), 40000, "");
+      const insuranceText = await withTimeout(ocr(insFile, (p) => setPhase(`מזהה טקסט מהביטוח... ${Math.round(p * 100)}%`)), 40000, "");
+      setPhase("מסדר את הפרטים...");
+      return { testText, insuranceText };
+    };
+    const send = async (texts: { testText: string; insuranceText: string }): Promise<ExtractionResult | null> => {
+      const fd = new FormData();
+      if (testFile) fd.set("test", testFile);
+      if (insFile) fd.set("insurance", insFile);
+      fd.set("testText", texts.testText);
+      fd.set("insuranceText", texts.insuranceText);
+      try {
+        const res = await fetch("/api/extract", { method: "POST", body: fd });
+        return res.ok ? ((await res.json()) as ExtractionResult) : null;
+      } catch {
+        return null;
+      }
+    };
+
     const cfg = await fetch("/api/extract").then((r) => r.json()).catch(() => ({ vision: false }));
+    let r: ExtractionResult | null = null;
+    let problem = "";
     if (cfg.vision) {
       setPhase("קורא את המסמכים בעזרת בינה מלאכותית...");
+      r = await send({ testText: "", insuranceText: "" });
+      // Smart reading failed: read the photos here in the browser instead, so the family still gets the details.
+      if (!r || r.aiProblem) {
+        problem = r?.aiProblem || "הקריאה החכמה לא הגיבה.";
+        r = await send(await readInBrowser());
+      }
     } else {
-      setPhase("מזהה טקסט מהתמונות (OCR)...");
-      testText = await withTimeout(ocr(testFile, (p) => setPhase(`מזהה טקסט מהטסט... ${Math.round(p * 100)}%`)), 40000, "");
-      insuranceText = await withTimeout(ocr(insFile, (p) => setPhase(`מזהה טקסט מהביטוח... ${Math.round(p * 100)}%`)), 40000, "");
-      setPhase("מסדר את הפרטים...");
+      r = await send(await readInBrowser());
     }
-    const fd = new FormData();
-    if (testFile) fd.set("test", testFile);
-    if (insFile) fd.set("insurance", insFile);
-    fd.set("testText", testText);
-    fd.set("insuranceText", insuranceText);
-    const res = await fetch("/api/extract", { method: "POST", body: fd });
-    const r = (await res.json()) as ExtractionResult;
+    if (!r) {
+      r = { fields: {}, autoFields: [], source: "ocr", note: "לא הצלחנו לקרוא את המסמכים כרגע. אפשר למלא את השדות ידנית." };
+    }
+    if (problem) r = { ...r, note: `${problem} ${r.note ?? ""}`.trim() };
     const v = { ...EMPTY };
     for (const [k, val] of Object.entries(r.fields)) {
       if (val == null) continue;

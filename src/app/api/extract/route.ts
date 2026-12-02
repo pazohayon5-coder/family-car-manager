@@ -1,4 +1,4 @@
-import { extractFromDocuments } from "@/lib/extract";
+import { checkGemini, extractFromDocuments } from "@/lib/extract";
 
 export const maxDuration = 60;
 
@@ -15,6 +15,7 @@ export async function POST(req: Request) {
   return Response.json(result);
 }
 
-export async function GET() {
-  return Response.json({ vision: !!(process.env.ANTHROPIC_API_KEY || process.env.GEMINI_API_KEY) });
+export async function GET(req: Request) {
+  if (new URL(req.url).searchParams.has("check")) return Response.json(await checkGemini());
+  return Response.json({ vision: !!(process.env.ANTHROPIC_API_KEY || process.env.GEMINI_API_KEY?.trim()) });
 }

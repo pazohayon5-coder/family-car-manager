@@ -80,15 +80,76 @@ async function extractWithClaude(uploads: Upload[]): Promise<ExtractedFields> {
 
 const GEMINI_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "application/pdf"];
 
+/** Phones and browsers sometimes send an empty or generic type: recognise the file from its first bytes. */
+function sniffType(buf: Buffer, declared: string) {
+  if (GEMINI_TYPES.includes(declared)) return declared;
+  if (buf[0] === 0xff && buf[1] === 0xd8) return "image/jpeg";
+  if (buf.subarray(0, 4).toString("hex") === "89504e47") return "image/png";
+  if (buf.subarray(0, 4).toString() === "%PDF") return "application/pdf";
+  if (buf.subarray(8, 12).toString() === "WEBP") return "image/webp";
+  if (/ftyp(heic|heix|mif1|msf1)/.test(buf.subarray(4, 12).toString())) return "image/heic";
+  return undefined;
+}
+
+const GEMINI_MODELS = () => [...new Set([process.env.GEMINI_MODEL, "gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash"].filter(Boolean) as string[])];
+const geminiKey = () => (process.env.GEMINI_API_KEY || "").trim().replace(/^["']|["']$/g, "");
+
+export class GeminiError extends Error {
+  constructor(public status: number, public detail: string) {
+    super(`Gemini ${status}: ${detail}`);
+  }
+  /** Plain Hebrew explanation for the family. */
+  get hebrew() {
+    const d = this.detail;
+    if (/API_KEY_INVALID|API key not valid/i.test(d)) return "המפתח של Gemini לא תקין. כדאי להעתיק אותו שוב מגוגל ולהדביק ב-Vercel.";
+    if (this.status === 429 || /RESOURCE_EXHAUSTED|quota/i.test(d)) return "הגענו למכסה החינמית של Gemini להיום. נסו שוב מאוחר יותר.";
+    if (/location is not supported|FAILED_PRECONDITION/i.test(d)) return "גוגל לא מאפשרת את Gemini החינמי מהשרת הזה.";
+    if (this.status === 403) return "גוגל דחתה את המפתח של Gemini (אין הרשאה).";
+    return "Gemini לא הצליח לקרוא את המסמך הפעם.";
+  }
+}
+
+/** Calls Gemini, trying the next model name when Google says a model doesn't exist. */
+async function callGemini(body: unknown): Promise<string> {
+  let last: GeminiError | undefined;
+  for (const model of GEMINI_MODELS()) {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey() },
+      body: JSON.stringify(body),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+      return data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") || "";
+    }
+    last = new GeminiError(res.status, (await res.text()).slice(0, 400));
+    if (res.status !== 404) break;
+  }
+  throw last ?? new GeminiError(0, "no model");
+}
+
+/** Quick health check, used by GET /api/extract?check=1. */
+export async function checkGemini(): Promise<{ ok: boolean; message: string }> {
+  if (!geminiKey()) return { ok: false, message: "לא נמצא GEMINI_API_KEY בהגדרות של Vercel (או שלא נעשה Redeploy אחרי שהוספת אותו)." };
+  try {
+    await callGemini({ contents: [{ role: "user", parts: [{ text: "Reply with the word ok" }] }] });
+    return { ok: true, message: "Gemini מחובר ועובד." };
+  } catch (e) {
+    console.error("Gemini check failed:", e);
+    return { ok: false, message: e instanceof GeminiError ? e.hebrew : "לא הצלחנו להגיע ל-Gemini." };
+  }
+}
+
 async function extractWithGemini(uploads: Upload[]): Promise<ExtractedFields> {
-  const model = process.env.GEMINI_MODEL || "gemini-flash-latest";
   const parts: Record<string, unknown>[] = [];
   for (const u of uploads) {
-    if (!GEMINI_TYPES.includes(u.file.type)) continue;
+    const buf = Buffer.from(await u.file.arrayBuffer());
+    const type = sniffType(buf, u.file.type);
+    if (!type) continue;
     parts.push({ text: u.kind === "TEST" ? "מסמך 1: רישיון רכב (טסט)" : "מסמך 2: פוליסת ביטוח רכב" });
-    parts.push({ inline_data: { mime_type: u.file.type, data: Buffer.from(await u.file.arrayBuffer()).toString("base64") } });
+    parts.push({ inline_data: { mime_type: type, data: buf.toString("base64") } });
   }
-  if (!parts.length) throw new Error("No document type Gemini can read");
+  if (!parts.length) throw new GeminiError(0, "No document type Gemini can read");
   parts.push({
     text:
       "Extract the vehicle details from these Israeli vehicle documents (רישיון רכב and car insurance policy). " +
@@ -100,18 +161,11 @@ async function extractWithGemini(uploads: Upload[]): Promise<ExtractedFields> {
   for (const [k, v] of Object.entries(SCHEMA.properties)) {
     properties[k] = { type: k === "year" ? "INTEGER" : "STRING", nullable: true, description: (v as { description?: string }).description };
   }
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY! },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts }],
-      generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", properties } },
-    }),
+  const text = await callGemini({
+    contents: [{ role: "user", parts }],
+    generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", properties } },
   });
-  if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 300)}`);
-  const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-  const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") || "{}";
-  const raw = JSON.parse(text) as Record<string, unknown>;
+  const raw = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, "") || "{}") as Record<string, unknown>;
   const out: ExtractedFields = {};
   for (const [k, v] of Object.entries(raw)) if (v !== null && v !== "" && k in SCHEMA.properties) (out as Record<string, unknown>)[k] = v;
   if (out.plate) out.plate = digitsOnly(String(out.plate));
@@ -283,12 +337,15 @@ export async function extractFromDocuments(opts: {
     }
   }
 
-  if (process.env.GEMINI_API_KEY && uploads.length) {
+  let aiProblem = "";
+  if (geminiKey() && uploads.length) {
     try {
       const fields = await extractWithGemini(uploads);
       if (Object.keys(fields).length) return { fields, autoFields: keys(fields), source: "gemini" };
+      aiProblem = "Gemini לא מצא פרטים במסמך.";
     } catch (e) {
       console.error("Gemini extraction failed, falling back:", e);
+      aiProblem = e instanceof GeminiError ? e.hebrew : "Gemini לא הצליח לקרוא את המסמך הפעם.";
     }
   }
 
@@ -315,13 +372,14 @@ export async function extractFromDocuments(opts: {
   );
   const found = Object.keys(parsed).length;
   if (found >= 3) {
-    return { fields: parsed, autoFields: keys(parsed), source: "ocr", note: "הפרטים זוהו מהטקסט שבמסמכים. כדאי לעבור עליהם רגע לפני השמירה." };
+    return { fields: parsed, autoFields: keys(parsed), source: "ocr", aiProblem: aiProblem || undefined, note: "הפרטים זוהו מהטקסט שבמסמכים. כדאי לעבור עליהם רגע לפני השמירה." };
   }
   // Never invent details for real documents: show what was found and let the family fill in the rest.
   return {
     fields: parsed,
     autoFields: keys(parsed),
     source: "ocr",
+    aiProblem: aiProblem || undefined,
     note:
       found === 0
         ? "לא הצלחנו לקרוא פרטים מהמסמכים (אולי התמונה מטושטשת או צולמה בזווית). אפשר למלא את השדות ידנית, או לצלם שוב באור טוב ומלמעלה."
