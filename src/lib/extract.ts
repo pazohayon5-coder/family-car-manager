@@ -357,8 +357,29 @@ export async function extractFromDocuments(opts: {
   insuranceText?: string;
 }): Promise<ExtractionResult> {
   const uploads: Upload[] = [];
-  if (opts.test) uploads.push({ file: opts.test, kind: "TEST" });
-  if (opts.insurance) uploads.push({ file: opts.insurance, kind: "INSURANCE" });
+  const locked: string[] = [];
+  for (const [file, kind] of [[opts.test, "TEST"], [opts.insurance, "INSURANCE"]] as const) {
+    if (!file) continue;
+    // A password-protected PDF can't be read by anyone, and sending it makes Google reject the other document too.
+    if (await isLockedPdf(file)) locked.push(kind === "TEST" ? "הטסט" : "הביטוח");
+    else uploads.push({ file, kind });
+  }
+  const result = await extractUnlocked(uploads, opts);
+  if (!locked.length) return result;
+  const lockedNote = `קובץ ${locked.join(" ו")} נעול בסיסמה, ולכן לא נקרא. אפשר לצלם צילום מסך של המסמך ולהעלות אותו כתמונה.`;
+  return { ...result, note: `${lockedNote} ${result.note ?? ""}`.trim() };
+}
+
+async function isLockedPdf(f: File) {
+  if (f.type !== "application/pdf" && !/\.pdf$/i.test(f.name)) return false;
+  const buf = Buffer.from(await f.arrayBuffer());
+  return buf.subarray(0, 4).toString() === "%PDF" && buf.includes("/Encrypt");
+}
+
+async function extractUnlocked(
+  uploads: Upload[],
+  opts: { test?: File | null; insurance?: File | null; testText?: string; insuranceText?: string },
+): Promise<ExtractionResult> {
 
   if (process.env.ANTHROPIC_API_KEY && uploads.length) {
     try {
@@ -399,8 +420,8 @@ export async function extractFromDocuments(opts: {
     return "";
   };
   const parsed = parseOcrText(
-    `${opts.testText || ""} ${await embedded(opts.test)}`,
-    `${opts.insuranceText || ""} ${await embedded(opts.insurance)}`,
+    `${opts.testText || ""} ${await embedded(uploads.find((u) => u.kind === "TEST")?.file)}`,
+    `${opts.insuranceText || ""} ${await embedded(uploads.find((u) => u.kind === "INSURANCE")?.file)}`,
   );
   const found = Object.keys(parsed).length;
   if (found >= 3) {
