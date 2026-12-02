@@ -91,7 +91,35 @@ function sniffType(buf: Buffer, declared: string) {
   return undefined;
 }
 
-const GEMINI_MODELS = () => [...new Set([process.env.GEMINI_MODEL, "gemini-flash-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"].filter(Boolean) as string[])];
+const FALLBACK_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-flash-lite-latest"];
+let modelCache: { at: number; names: string[] } | undefined;
+
+/** Asks Google which models this key can use right now (models get retired), best first. */
+async function geminiModels(): Promise<string[]> {
+  if (modelCache && Date.now() - modelCache.at < 6 * 3600_000) return modelCache.names;
+  let found: string[] = [];
+  try {
+    const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": geminiKey() } });
+    if (res.ok) {
+      const data = (await res.json()) as { models?: { name: string; supportedGenerationMethods?: string[] }[] };
+      found = (data.models ?? [])
+        .filter((m) => m.supportedGenerationMethods?.includes("generateContent"))
+        .map((m) => m.name.replace(/^models\//, ""))
+        .filter((n) => /flash/.test(n) && !/image|tts|audio|live|thinking|embed|8b|exp/.test(n));
+      const version = (n: string) => Number(n.match(/gemini-(\d+(?:\.\d+)?)/)?.[1] ?? 0);
+      const rank = (n: string) =>
+        (n.endsWith("-latest") ? 1000 : 0) + version(n) * 10 - (/lite/.test(n) ? 5 : 0) - (/preview/.test(n) ? 3 : 0);
+      found.sort((a, b) => rank(b) - rank(a));
+    }
+  } catch (e) {
+    console.warn("Could not list Gemini models", e);
+  }
+  // Keep a lite model in the mix: it is usually the least busy.
+  const lite = found.find((n) => /lite/.test(n));
+  const names = [...new Set([process.env.GEMINI_MODEL, ...found.slice(0, 2), lite, ...FALLBACK_MODELS].filter(Boolean) as string[])].slice(0, 4);
+  if (found.length) modelCache = { at: Date.now(), names };
+  return names;
+}
 const geminiKey = () => (process.env.GEMINI_API_KEY || "").trim().replace(/^["']|["']$/g, "");
 
 export class GeminiError extends Error {
@@ -104,6 +132,7 @@ export class GeminiError extends Error {
     if (/API_KEY_INVALID|API key not valid/i.test(d)) return "המפתח של Gemini לא תקין. כדאי להעתיק אותו שוב מגוגל ולהדביק ב-Vercel.";
     if (this.status === 429 || /RESOURCE_EXHAUSTED|quota/i.test(d)) return "הגענו למכסה החינמית של Gemini להיום. נסו שוב מאוחר יותר.";
     if (/location is not supported|FAILED_PRECONDITION/i.test(d)) return "גוגל לא מאפשרת את Gemini החינמי מהשרת הזה.";
+    if (this.status === 503 || this.status === 500 || /high demand|overloaded|UNAVAILABLE/i.test(d)) return "השרתים של Gemini עמוסים כרגע. נסו שוב בעוד כמה דקות.";
     if (this.status === 403) return "גוגל דחתה את המפתח של Gemini (אין הרשאה).";
     return `Gemini לא הצליח לקרוא את המסמך הפעם (קוד: ${this.code}).`;
   }
@@ -122,22 +151,34 @@ function problemText(e: unknown) {
 
 /** Calls Gemini, moving on to the next model when one is missing, busy or out of quota. */
 async function callGemini(body: unknown): Promise<string> {
-  let last: GeminiError | undefined;
-  for (const model of GEMINI_MODELS()) {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey() },
-      body: JSON.stringify(body),
-    });
-    if (res.ok) {
-      const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-      return data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") || "";
+  const errors: GeminiError[] = [];
+  for (const model of await geminiModels()) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey() },
+        body: JSON.stringify(body),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+        return data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") || "";
+      }
+      const err = new GeminiError(res.status, (await res.text()).slice(0, 400));
+      errors.push(err);
+      console.warn(`Gemini ${model} failed:`, err.message);
+      // Busy: wait a moment and try the same model once more.
+      if (res.status === 503 && attempt === 0) {
+        await new Promise((r) => setTimeout(r, 1500));
+        continue;
+      }
+      break;
     }
-    last = new GeminiError(res.status, (await res.text()).slice(0, 400));
-    // Model missing, busy (503/500) or out of its own free quota (429): the next model usually works.
-    if (![404, 429, 500, 503].includes(res.status)) break;
+    const last = errors[errors.length - 1];
+    // Model missing, busy or out of its own free quota: the next model usually works.
+    if (![404, 429, 500, 503].includes(last.status)) throw last;
   }
-  throw last ?? new GeminiError(0, "no model");
+  // Report the most telling problem (a retired model is the least interesting one).
+  throw errors.find((e) => e.status !== 404) ?? errors[0] ?? new GeminiError(0, "no model");
 }
 
 /** Quick health check, used by GET /api/extract?check=1. */
@@ -356,6 +397,7 @@ export async function extractFromDocuments(opts: {
   insurance?: File | null;
   testText?: string;
   insuranceText?: string;
+  skipAi?: boolean;
 }): Promise<ExtractionResult> {
   const uploads: Upload[] = [];
   const locked: string[] = [];
@@ -379,10 +421,10 @@ async function isLockedPdf(f: File) {
 
 async function extractUnlocked(
   uploads: Upload[],
-  opts: { test?: File | null; insurance?: File | null; testText?: string; insuranceText?: string },
+  opts: { test?: File | null; insurance?: File | null; testText?: string; insuranceText?: string; skipAi?: boolean },
 ): Promise<ExtractionResult> {
 
-  if (process.env.ANTHROPIC_API_KEY && uploads.length) {
+  if (process.env.ANTHROPIC_API_KEY && uploads.length && !opts.skipAi) {
     try {
       const fields = await extractWithClaude(uploads);
       return { fields, autoFields: keys(fields), source: "claude" };
@@ -392,7 +434,7 @@ async function extractUnlocked(
   }
 
   let aiProblem = "";
-  if (geminiKey() && uploads.length) {
+  if (geminiKey() && uploads.length && !opts.skipAi) {
     try {
       const fields = await extractWithGemini(uploads);
       if (Object.keys(fields).length) return { fields, autoFields: keys(fields), source: "gemini" };

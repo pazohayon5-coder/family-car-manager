@@ -11,6 +11,7 @@ export async function POST(req: Request) {
     insurance: insurance instanceof File && insurance.size ? insurance : null,
     testText: String(form.get("testText") || ""),
     insuranceText: String(form.get("insuranceText") || ""),
+    skipAi: form.get("skipAi") === "1",
   });
   return Response.json(result);
 }
