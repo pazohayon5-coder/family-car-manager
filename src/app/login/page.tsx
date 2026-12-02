@@ -15,7 +15,8 @@ export default function LoginPage() {
     const res = await fetch("/api/login", { method: "POST", body: JSON.stringify({ password }) });
     if (res.ok) {
       const next = new URLSearchParams(location.search).get("next") || "/";
-      location.href = next.startsWith("/") ? next : "/";
+      // Only our own pages: "//other-site.com" or "/\\other-site.com" would leave the app.
+      location.href = /^\/(?![/\\])/.test(next) ? next : "/";
     } else {
       setBusy(false);
       setError(true);
