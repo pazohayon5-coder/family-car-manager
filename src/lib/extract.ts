@@ -91,7 +91,7 @@ function sniffType(buf: Buffer, declared: string) {
   return undefined;
 }
 
-const GEMINI_MODELS = () => [...new Set([process.env.GEMINI_MODEL, "gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash"].filter(Boolean) as string[])];
+const GEMINI_MODELS = () => [...new Set([process.env.GEMINI_MODEL, "gemini-flash-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"].filter(Boolean) as string[])];
 const geminiKey = () => (process.env.GEMINI_API_KEY || "").trim().replace(/^["']|["']$/g, "");
 
 export class GeminiError extends Error {
@@ -120,7 +120,7 @@ function problemText(e: unknown) {
   return `Gemini לא הצליח לקרוא את המסמך הפעם (קוד: ${m.slice(0, 80)}).`;
 }
 
-/** Calls Gemini, trying the next model name when Google says a model doesn't exist. */
+/** Calls Gemini, moving on to the next model when one is missing, busy or out of quota. */
 async function callGemini(body: unknown): Promise<string> {
   let last: GeminiError | undefined;
   for (const model of GEMINI_MODELS()) {
@@ -134,7 +134,8 @@ async function callGemini(body: unknown): Promise<string> {
       return data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") || "";
     }
     last = new GeminiError(res.status, (await res.text()).slice(0, 400));
-    if (res.status !== 404) break;
+    // Model missing, busy (503/500) or out of its own free quota (429): the next model usually works.
+    if (![404, 429, 500, 503].includes(res.status)) break;
   }
   throw last ?? new GeminiError(0, "no model");
 }
