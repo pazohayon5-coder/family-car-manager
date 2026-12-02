@@ -1,26 +1,59 @@
 "use client";
-import { Camera, Check, FileText, ImageUp, Loader2, ShieldCheck, Sparkles, UserPlus, X } from "lucide-react";
+import {
+  Camera,
+  Check,
+  FileText,
+  ImageUp,
+  Loader2,
+  ShieldCheck,
+  Sparkles,
+  UserPlus,
+  X,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { ExtractionResult } from "@/lib/extract-types";
-import { compressImage } from "@/lib/compress";
+import { compressImage, stitchImages } from "@/lib/compress";
 import { toInputDate } from "@/lib/format";
 import { FieldsForm, type FieldValues } from "./FieldsForm";
 
-type HH = { id: string; name: string; fullName: string; color: string; members: string[] };
+type HH = {
+  id: string;
+  name: string;
+  fullName: string;
+  color: string;
+  members: string[];
+};
 type Step = 1 | 2;
 
 const EMPTY: FieldValues = {
-  plate: "", make: "", model: "", year: "", testExpiry: "", insuranceCompany: "", insurancePolicyNo: "", insuranceType: "", driverMinAge: "", allowedDrivers: "",
-  insuranceStart: "", insuranceEnd: "", insurancePhone: "", roadsidePhone: "", claimsPhone: "",
+  plate: "",
+  make: "",
+  model: "",
+  year: "",
+  testExpiry: "",
+  insuranceCompany: "",
+  insurancePolicyNo: "",
+  insuranceType: "",
+  driverMinAge: "",
+  allowedDrivers: "",
+  insuranceStart: "",
+  insuranceEnd: "",
+  insurancePhone: "",
+  roadsidePhone: "",
+  claimsPhone: "",
 };
 
 /** Client-side OCR fallback (only when no vision API is configured on the server). */
-async function ocr(file: File | null, onProgress: (p: number) => void): Promise<string> {
+async function ocr(
+  file: File | null,
+  onProgress: (p: number) => void,
+): Promise<string> {
   if (!file || !/^image\/(png|jpe?g|webp|bmp)$/.test(file.type)) return "";
   const { createWorker } = await import("tesseract.js");
   const worker = await createWorker(["heb", "eng"], 1, {
-    logger: (m: { status: string; progress: number }) => m.status === "recognizing text" && onProgress(m.progress),
+    logger: (m: { status: string; progress: number }) =>
+      m.status === "recognizing text" && onProgress(m.progress),
   });
   try {
     const { data } = await worker.recognize(file);
@@ -31,10 +64,19 @@ async function ocr(file: File | null, onProgress: (p: number) => void): Promise<
 }
 
 function withTimeout<T>(p: Promise<T>, ms: number, fallback: T) {
-  return Promise.race([p, new Promise<T>((r) => setTimeout(() => r(fallback), ms))]).catch(() => fallback);
+  return Promise.race([
+    p,
+    new Promise<T>((r) => setTimeout(() => r(fallback), ms)),
+  ]).catch(() => fallback);
 }
 
-export function NewVehicleWizard({ households, defaultHousehold }: { households: HH[]; defaultHousehold?: string }) {
+export function NewVehicleWizard({
+  households,
+  defaultHousehold,
+}: {
+  households: HH[];
+  defaultHousehold?: string;
+}) {
   const router = useRouter();
   const [step, setStep] = useState<Step>(1);
   const [household, setHousehold] = useState<string>(defaultHousehold ?? "");
@@ -48,7 +90,10 @@ export function NewVehicleWizard({ households, defaultHousehold }: { households:
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  const canContinue = (household && (household !== "custom" || custom.trim())) && (testFile || insFile);
+  const canContinue =
+    household &&
+    (household !== "custom" || custom.trim()) &&
+    (testFile || insFile);
 
   async function extract() {
     setStep(2);
@@ -56,12 +101,27 @@ export function NewVehicleWizard({ households, defaultHousehold }: { households:
     setResult(null);
     const readInBrowser = async () => {
       setPhase("מזהה טקסט מהתמונות...");
-      const testText = await withTimeout(ocr(testFile, (p) => setPhase(`מזהה טקסט מהטסט... ${Math.round(p * 100)}%`)), 40000, "");
-      const insuranceText = await withTimeout(ocr(insFile, (p) => setPhase(`מזהה טקסט מהביטוח... ${Math.round(p * 100)}%`)), 40000, "");
+      const testText = await withTimeout(
+        ocr(testFile, (p) =>
+          setPhase(`מזהה טקסט מהטסט... ${Math.round(p * 100)}%`),
+        ),
+        40000,
+        "",
+      );
+      const insuranceText = await withTimeout(
+        ocr(insFile, (p) =>
+          setPhase(`מזהה טקסט מהביטוח... ${Math.round(p * 100)}%`),
+        ),
+        40000,
+        "",
+      );
       setPhase("מסדר את הפרטים...");
       return { testText, insuranceText };
     };
-    const send = async (texts: { testText: string; insuranceText: string }): Promise<ExtractionResult | null> => {
+    const send = async (texts: {
+      testText: string;
+      insuranceText: string;
+    }): Promise<ExtractionResult | null> => {
       const fd = new FormData();
       if (testFile) fd.set("test", testFile);
       if (insFile) fd.set("insurance", insFile);
@@ -75,7 +135,9 @@ export function NewVehicleWizard({ households, defaultHousehold }: { households:
       }
     };
 
-    const cfg = await fetch("/api/extract").then((r) => r.json()).catch(() => ({ vision: false }));
+    const cfg = await fetch("/api/extract")
+      .then((r) => r.json())
+      .catch(() => ({ vision: false }));
     let r: ExtractionResult | null = null;
     let problem = "";
     if (cfg.vision) {
@@ -90,13 +152,23 @@ export function NewVehicleWizard({ households, defaultHousehold }: { households:
       r = await send(await readInBrowser());
     }
     if (!r) {
-      r = { fields: {}, autoFields: [], source: "ocr", note: "לא הצלחנו לקרוא את המסמכים כרגע. אפשר למלא את השדות ידנית." };
+      r = {
+        fields: {},
+        autoFields: [],
+        source: "ocr",
+        note: "לא הצלחנו לקרוא את המסמכים כרגע. אפשר למלא את השדות ידנית.",
+      };
     }
     if (problem) r = { ...r, note: `${problem} ${r.note ?? ""}`.trim() };
     const v = { ...EMPTY };
     for (const [k, val] of Object.entries(r.fields)) {
       if (val == null) continue;
-      (v as Record<string, string>)[k] = k.endsWith("Expiry") || k.startsWith("insuranceS") || k === "insuranceEnd" ? toInputDate(String(val)) : String(val);
+      (v as Record<string, string>)[k] =
+        k.endsWith("Expiry") ||
+        k.startsWith("insuranceS") ||
+        k === "insuranceEnd"
+          ? toInputDate(String(val))
+          : String(val);
     }
     setValues(v);
     setResult(r);
@@ -134,8 +206,12 @@ export function NewVehicleWizard({ households, defaultHousehold }: { households:
       {step === 1 && (
         <>
           <section className="rounded-[var(--radius-card)] bg-card p-4 shadow-[var(--shadow-card)] ring-1 ring-line sm:p-5">
-            <h2 className="mb-1 font-display text-lg font-bold">מי נוהג ברכב בפועל?</h2>
-            <p className="mb-3 text-sm text-muted">הרכב יירשם על שם דפנה. ההתראות יישלחו לדפנה ולנהגים שתבחרו.</p>
+            <h2 className="mb-1 font-display text-lg font-bold">
+              מי נוהג ברכב בפועל?
+            </h2>
+            <p className="mb-3 text-sm text-muted">
+              הרכב יירשם על שם דפנה. ההתראות יישלחו לדפנה ולנהגים שתבחרו.
+            </p>
             <div className="grid gap-2 sm:grid-cols-2" role="radiogroup">
               {households.map((h) => (
                 <button
@@ -146,12 +222,17 @@ export function NewVehicleWizard({ households, defaultHousehold }: { households:
                   onClick={() => setHousehold(h.id)}
                   className={`flex min-h-16 items-center gap-3 rounded-2xl px-4 py-3 text-start ring-2 transition ${household === h.id ? "bg-paper ring-ink" : "bg-card ring-line hover:ring-ink/30"}`}
                 >
-                  <span className="grid size-10 shrink-0 place-items-center rounded-full font-display font-bold text-white" style={{ background: h.color }}>
+                  <span
+                    className="grid size-10 shrink-0 place-items-center rounded-full font-display font-bold text-white"
+                    style={{ background: h.color }}
+                  >
                     {h.name[0]}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block font-semibold">{h.fullName}</span>
-                    <span className="block truncate text-xs text-muted">{h.members.join(" · ")}</span>
+                    <span className="block truncate text-xs text-muted">
+                      {h.members.join(" · ")}
+                    </span>
                   </span>
                   {household === h.id && <Check className="size-5 text-ink" />}
                 </button>
@@ -181,11 +262,28 @@ export function NewVehicleWizard({ households, defaultHousehold }: { households:
           </section>
 
           <section className="rounded-[var(--radius-card)] bg-card p-4 shadow-[var(--shadow-card)] ring-1 ring-line sm:p-5">
-            <h2 className="mb-1 font-display text-lg font-bold">תמונה של הטסט ושל הביטוח</h2>
-            <p className="mb-3 text-sm text-muted">אפשר לצלם, לבחור מהגלריה או להעלות PDF.</p>
+            <h2 className="mb-1 font-display text-lg font-bold">
+              תמונה של הטסט ושל הביטוח
+            </h2>
+            <p className="mb-3 text-sm text-muted">
+              אפשר לצלם, לבחור מהגלריה או להעלות PDF.
+            </p>
             <div className="grid gap-3 sm:grid-cols-2">
-              <DropSlot title="טסט / רישיון רכב" Icon={FileText} tone="bg-ink" file={testFile} onFile={setTestFile} />
-              <DropSlot title="ביטוח" Icon={ShieldCheck} tone="bg-[#b4532a]" file={insFile} onFile={setInsFile} />
+              <DropSlot
+                title="טסט / רישיון רכב"
+                Icon={FileText}
+                tone="bg-ink"
+                file={testFile}
+                onFile={setTestFile}
+              />
+              <DropSlot
+                title="ביטוח"
+                Icon={ShieldCheck}
+                tone="bg-[#b4532a]"
+                file={insFile}
+                onFile={setInsFile}
+                multi
+              />
             </div>
           </section>
 
@@ -197,7 +295,11 @@ export function NewVehicleWizard({ households, defaultHousehold }: { households:
           >
             <Sparkles className="size-5" /> המשך: מילוי אוטומטי מהמסמכים
           </button>
-          {!canContinue && <p className="-mt-2 text-center text-sm text-muted">צריך לבחור נהג ולהעלות לפחות מסמך אחד</p>}
+          {!canContinue && (
+            <p className="-mt-2 text-center text-sm text-muted">
+              צריך לבחור נהג ולהעלות לפחות מסמך אחד
+            </p>
+          )}
         </>
       )}
 
@@ -209,7 +311,9 @@ export function NewVehicleWizard({ households, defaultHousehold }: { households:
                 <span className="absolute inset-0 animate-ping rounded-full bg-violet-200" />
                 <Sparkles className="relative size-8 text-violet-700" />
               </div>
-              <p className="mt-5 font-display text-lg font-bold">ממלא את הפרטים מהמסמכים</p>
+              <p className="mt-5 font-display text-lg font-bold">
+                ממלא את הפרטים מהמסמכים
+              </p>
               <p className="mt-1 flex items-center justify-center gap-2 text-muted">
                 <Loader2 className="size-4 animate-spin" /> {phase}
               </p>
@@ -218,14 +322,28 @@ export function NewVehicleWizard({ households, defaultHousehold }: { households:
             <>
               <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h2 className="font-display text-lg font-bold">בדיקה מהירה ושמירה</h2>
-                  <p className="text-sm text-muted">השדות המסומנים ✨ נוצרו אוטומטית מהמסמכים.</p>
+                  <h2 className="font-display text-lg font-bold">
+                    בדיקה מהירה ושמירה
+                  </h2>
+                  <p className="text-sm text-muted">
+                    השדות המסומנים ✨ נוצרו אוטומטית מהמסמכים.
+                  </p>
                 </div>
                 <span className="rounded-full bg-paper px-2.5 py-1 text-xs text-muted ring-1 ring-line">
-                  {result.source === "claude" ? "זוהה ע״י Claude" : result.source === "gemini" ? "זוהה ע״י Gemini" : result.source === "ocr" ? "זוהה מטקסט המסמך" : "מצב הדגמה"}
+                  {result.source === "claude"
+                    ? "זוהה ע״י Claude"
+                    : result.source === "gemini"
+                      ? "זוהה ע״י Gemini"
+                      : result.source === "ocr"
+                        ? "זוהה מטקסט המסמך"
+                        : "מצב הדגמה"}
                 </span>
               </div>
-              {result.note && <p className="mb-4 rounded-xl bg-warn-bg px-3 py-2 text-sm text-warn">{result.note}</p>}
+              {result.note && (
+                <p className="mb-4 rounded-xl bg-warn-bg px-3 py-2 text-sm text-warn">
+                  {result.note}
+                </p>
+              )}
               <FieldsForm
                 values={values}
                 auto={new Set(result.autoFields)}
@@ -233,16 +351,28 @@ export function NewVehicleWizard({ households, defaultHousehold }: { households:
                 onToggleEdit={() => setEditing(!editing)}
                 onChange={(k, v) => setValues((p) => ({ ...p, [k]: v }))}
               />
-              {error && <p className="mt-4 rounded-xl bg-bad-bg px-3 py-2 text-sm text-bad">{error}</p>}
+              {error && (
+                <p className="mt-4 rounded-xl bg-bad-bg px-3 py-2 text-sm text-bad">
+                  {error}
+                </p>
+              )}
               <div className="mt-5 flex gap-2">
                 <button
                   onClick={save}
                   disabled={saving || !values.plate || !values.testExpiry}
                   className="flex min-h-14 flex-1 items-center justify-center gap-2 rounded-full bg-ink font-display text-lg font-bold text-white disabled:opacity-50"
                 >
-                  {saving ? <Loader2 className="size-5 animate-spin" /> : <Check className="size-5" />} שמירת הרכב
+                  {saving ? (
+                    <Loader2 className="size-5 animate-spin" />
+                  ) : (
+                    <Check className="size-5" />
+                  )}{" "}
+                  שמירת הרכב
                 </button>
-                <button onClick={() => setStep(1)} className="min-h-14 rounded-full bg-paper px-5 font-medium ring-1 ring-line">
+                <button
+                  onClick={() => setStep(1)}
+                  className="min-h-14 rounded-full bg-paper px-5 font-medium ring-1 ring-line"
+                >
                   חזרה
                 </button>
               </div>
@@ -264,7 +394,9 @@ function Stepper({ step }: { step: Step }) {
         const active = step === n;
         return (
           <li key={t} className="flex flex-1 items-center gap-2">
-            <span className={`grid size-8 shrink-0 place-items-center rounded-full font-display font-bold ${active ? "bg-ink text-white" : done ? "bg-ok text-white" : "bg-card text-muted ring-1 ring-line"}`}>
+            <span
+              className={`grid size-8 shrink-0 place-items-center rounded-full font-display font-bold ${active ? "bg-ink text-white" : done ? "bg-ok text-white" : "bg-card text-muted ring-1 ring-line"}`}
+            >
               {done ? <Check className="size-4" /> : n}
             </span>
             <span className={active ? "font-semibold" : "text-muted"}>{t}</span>
@@ -276,12 +408,57 @@ function Stepper({ step }: { step: Step }) {
   );
 }
 
-function DropSlot({ title, Icon, tone, file, onFile }: { title: string; Icon: typeof FileText; tone: string; file: File | null; onFile: (f: File | null) => void }) {
+function DropSlot({
+  title,
+  Icon,
+  tone,
+  file,
+  onFile,
+  multi = false,
+}: {
+  title: string;
+  Icon: typeof FileText;
+  tone: string;
+  file: File | null;
+  onFile: (f: File | null) => void;
+  multi?: boolean;
+}) {
   const cam = useRef<HTMLInputElement>(null);
   const gal = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<string>();
   const [over, setOver] = useState(false);
-  const pick = async (f?: File | null) => onFile(f ? await compressImage(f) : null);
+  const [pages, setPages] = useState<File[]>([]);
+  const [busy, setBusy] = useState(false);
+
+  const pick = async (list?: FileList | null) => {
+    const picked = [...(list ?? [])];
+    if (!picked.length) return;
+    setBusy(true);
+    try {
+      const pdf = picked.find((f) => !f.type.startsWith("image/"));
+      // A PDF (or a single-document slot) replaces whatever was there.
+      if (pdf || !multi) {
+        setPages([]);
+        onFile(await compressImage(pdf ?? picked[0]));
+        return;
+      }
+      const next = [
+        ...pages,
+        ...(await Promise.all(picked.map(compressImage))),
+      ];
+      setPages(next);
+      onFile(await stitchImages(next));
+    } catch {
+      onFile(picked[0]);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const clear = () => {
+    setPages([]);
+    onFile(null);
+  };
+  const morePages = multi && pages.length > 0;
 
   useEffect(() => {
     if (!file || !file.type.startsWith("image/")) return setPreview(undefined);
@@ -300,44 +477,101 @@ function DropSlot({ title, Icon, tone, file, onFile }: { title: string; Icon: ty
       onDrop={(e) => {
         e.preventDefault();
         setOver(false);
-        pick(e.dataTransfer.files?.[0]);
+        pick(e.dataTransfer.files);
       }}
       className={`overflow-hidden rounded-2xl ring-2 transition ${file ? "ring-ok" : over ? "ring-ink" : "ring-line"}`}
     >
-      <div className={`flex items-center justify-between px-4 py-2.5 text-white ${tone}`}>
+      <div
+        className={`flex items-center justify-between px-4 py-2.5 text-white ${tone}`}
+      >
         <span className="flex items-center gap-2 font-display font-bold">
           <Icon className="size-5" /> {title}
         </span>
         {file && (
-          <button type="button" onClick={() => onFile(null)} className="grid size-9 place-items-center rounded-full hover:bg-white/15" aria-label={`הסרת ${title}`}>
+          <button
+            type="button"
+            onClick={clear}
+            className="grid size-9 place-items-center rounded-full hover:bg-white/15"
+            aria-label={`הסרת ${title}`}
+          >
             <X className="size-4" />
           </button>
         )}
       </div>
-      <div className="grid h-36 place-items-center bg-paper">
-        {file ? (
+      <div className="relative grid h-36 place-items-center bg-paper">
+        {pages.length > 1 && (
+          <span className="absolute top-2 start-2 z-10 rounded-full bg-ink/80 px-2.5 py-0.5 text-xs font-medium text-white">
+            {pages.length} עמודים
+          </span>
+        )}
+        {busy ? (
+          <Loader2
+            className="size-6 animate-spin text-muted"
+            aria-label="מעבד"
+          />
+        ) : file ? (
           preview ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={preview} alt={title} className="h-full w-full object-contain p-2" />
+            <img
+              src={preview}
+              alt={title}
+              className="absolute inset-0 h-full w-full object-contain p-2"
+            />
           ) : (
             <span className="flex items-center gap-2 text-sm text-ok">
               <Check className="size-4" /> {file.name}
             </span>
           )
         ) : (
-          <span className="text-sm text-muted">גוררים קובץ לכאן או בוחרים למטה</span>
+          <span className="text-sm text-muted">
+            גוררים קובץ לכאן או בוחרים למטה
+          </span>
         )}
       </div>
       <div className="grid grid-cols-2 divide-x divide-x-reverse divide-line border-t border-line bg-card text-sm font-medium">
-        <button type="button" onClick={() => cam.current?.click()} className="flex min-h-12 items-center justify-center gap-1.5 hover:bg-paper">
-          <Camera className="size-4" /> צילום
+        <button
+          type="button"
+          onClick={() => cam.current?.click()}
+          className="flex min-h-12 items-center justify-center gap-1.5 hover:bg-paper"
+        >
+          <Camera className="size-4" />{" "}
+          {morePages ? "צילום עמוד נוסף" : "צילום"}
         </button>
-        <button type="button" onClick={() => gal.current?.click()} className="flex min-h-12 items-center justify-center gap-1.5 hover:bg-paper">
-          <ImageUp className="size-4" /> גלריה / PDF
+        <button
+          type="button"
+          onClick={() => gal.current?.click()}
+          className="flex min-h-12 items-center justify-center gap-1.5 hover:bg-paper"
+        >
+          <ImageUp className="size-4" />{" "}
+          {morePages
+            ? "עוד תמונות"
+            : multi
+              ? "גלריה (כמה תמונות) / PDF"
+              : "גלריה / PDF"}
         </button>
       </div>
-      <input ref={cam} type="file" accept="image/*" capture="environment" hidden onChange={(e) => pick(e.target.files?.[0])} />
-      <input ref={gal} type="file" accept="image/*,application/pdf" hidden onChange={(e) => pick(e.target.files?.[0])} />
+      <input
+        ref={cam}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        hidden
+        onChange={(e) => {
+          pick(e.target.files);
+          e.target.value = "";
+        }}
+      />
+      <input
+        ref={gal}
+        type="file"
+        accept="image/*,application/pdf"
+        multiple={multi}
+        hidden
+        onChange={(e) => {
+          pick(e.target.files);
+          e.target.value = "";
+        }}
+      />
     </div>
   );
 }
