@@ -23,6 +23,8 @@ export type ExtractionResult = {
   autoFields: (keyof ExtractedFields)[];
   source: ExtractionSource;
   note?: string;
+  /** Set when the smart reader was configured but failed, so the browser can read the photos itself instead. */
+  aiProblem?: string;
 };
 
 export const FIELD_LABELS: Record<keyof ExtractedFields, string> = {
