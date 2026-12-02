@@ -11,7 +11,8 @@ import { startOfDay } from "@/lib/format";
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
   const key = new URL(req.url).searchParams.get("key") || req.headers.get("authorization")?.replace("Bearer ", "");
-  if (secret && key !== secret) return new Response("Unauthorized", { status: 401 });
+  // Without a CRON_SECRET anyone on the internet could trigger the reminders, so only allow that on a dev machine.
+  if (secret ? key !== secret : process.env.NODE_ENV === "production") return new Response("Unauthorized", { status: 401 });
 
   const today = startOfDay(new Date());
   const vehicles = await prisma.vehicle.findMany({ include: { reminder: true } });

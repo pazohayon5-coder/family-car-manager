@@ -14,22 +14,41 @@ const EXT: Record<string, string> = {
   "image/png": ".png",
   "image/webp": ".webp",
   "image/heic": ".heic",
-  "image/svg+xml": ".svg",
+  "image/heif": ".heif",
+  "image/gif": ".gif",
   "application/pdf": ".pdf",
 };
+
+/**
+ * Only photos and PDFs are kept with their real type. Anything else (an SVG or HTML file could carry a script
+ * that runs on our own site when opened) is stored as a plain download.
+ */
+export function safeMimeType(declared: string, head: Uint8Array) {
+  if (EXT[declared]) return declared;
+  const b = Buffer.from(head);
+  if (b[0] === 0xff && b[1] === 0xd8) return "image/jpeg";
+  if (b.subarray(0, 4).toString("hex") === "89504e47") return "image/png";
+  if (b.subarray(0, 4).toString() === "%PDF") return "application/pdf";
+  if (b.subarray(8, 12).toString() === "WEBP") return "image/webp";
+  if (/ftyp(heic|heix|mif1|msf1)/.test(b.subarray(4, 12).toString())) return "image/heic";
+  return "application/octet-stream";
+}
+export const isSafeMimeType = (t: string) => !!EXT[t];
 
 /**
  * Saves an uploaded document. Uses Vercel Blob when BLOB_READ_WRITE_TOKEN or BLOB_STORE_ID is set (production),
  * otherwise ./public/uploads (local development). Returns the value stored in Document.filePath.
  */
 export async function saveUpload(file: File, prefix: string) {
-  const ext = EXT[file.type] || path.extname(file.name) || ".bin";
+  const bytes = Buffer.from(await file.arrayBuffer());
+  const mimeType = safeMimeType(file.type, bytes.subarray(0, 16));
+  const ext = EXT[mimeType] || ".bin";
   const name = `${prefix}-${Date.now()}-${crypto.randomBytes(6).toString("hex")}${ext}`;
-  const meta = { fileName: file.name || name, mimeType: file.type || "application/octet-stream" };
+  const meta = { fileName: (file.name || name).slice(0, 200), mimeType };
 
   // Vercel Blob: either a classic read-write token, or (newer stores) BLOB_STORE_ID + Vercel's built-in OIDC token.
   if (process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID) {
-    const body = Buffer.from(await file.arrayBuffer());
+    const body = bytes;
     const preferred = process.env.BLOB_ACCESS === "public" ? "public" : "private";
     for (const access of [preferred, preferred === "private" ? "public" : "private"] as const) {
       try {
@@ -46,7 +65,7 @@ export async function saveUpload(file: File, prefix: string) {
     throw new Error("No Vercel Blob store connected (BLOB_READ_WRITE_TOKEN / BLOB_STORE_ID missing): connect one in the Storage tab");
   }
   await mkdir(UPLOAD_DIR, { recursive: true });
-  await writeFile(path.join(UPLOAD_DIR, name), Buffer.from(await file.arrayBuffer()));
+  await writeFile(path.join(UPLOAD_DIR, name), bytes);
   return { filePath: `local:${name}`, ...meta };
 }
 

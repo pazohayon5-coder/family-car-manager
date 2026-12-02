@@ -4,7 +4,8 @@ import { saveUpload } from "@/lib/storage";
 
 function date(v: FormDataEntryValue | null) {
   const s = v ? String(v) : "";
-  return s ? new Date(s) : null;
+  const d = s ? new Date(s) : null;
+  return d && !isNaN(d.getTime()) ? d : null;
 }
 function str(v: FormDataEntryValue | null) {
   const s = v ? String(v).trim() : "";
@@ -27,7 +28,7 @@ export async function POST(req: Request) {
       plate,
       make: str(f.get("make")) || "לא ידוע",
       model: str(f.get("model")) || "",
-      year: f.get("year") ? Number(f.get("year")) || null : null,
+      year: f.get("year") ? Math.trunc(Number(f.get("year"))) || null : null,
       householdId: householdId === "custom" ? null : householdId,
       customDrivers: householdId === "custom" ? str(f.get("customDrivers")) : null,
       testExpiry,
