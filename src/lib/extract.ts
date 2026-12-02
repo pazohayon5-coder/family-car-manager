@@ -105,8 +105,19 @@ export class GeminiError extends Error {
     if (this.status === 429 || /RESOURCE_EXHAUSTED|quota/i.test(d)) return "הגענו למכסה החינמית של Gemini להיום. נסו שוב מאוחר יותר.";
     if (/location is not supported|FAILED_PRECONDITION/i.test(d)) return "גוגל לא מאפשרת את Gemini החינמי מהשרת הזה.";
     if (this.status === 403) return "גוגל דחתה את המפתח של Gemini (אין הרשאה).";
-    return "Gemini לא הצליח לקרוא את המסמך הפעם.";
+    return `Gemini לא הצליח לקרוא את המסמך הפעם (קוד: ${this.code}).`;
   }
+  /** Short technical code shown to the family, so a screenshot is enough to diagnose. */
+  get code() {
+    const msg = this.detail.match(/"message":\s*"([^"]{0,70})/)?.[1] ?? this.detail.slice(0, 70);
+    return `${this.status} ${msg}`.trim();
+  }
+}
+
+function problemText(e: unknown) {
+  if (e instanceof GeminiError) return e.hebrew;
+  const m = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+  return `Gemini לא הצליח לקרוא את המסמך הפעם (קוד: ${m.slice(0, 80)}).`;
 }
 
 /** Calls Gemini, trying the next model name when Google says a model doesn't exist. */
@@ -136,7 +147,7 @@ export async function checkGemini(): Promise<{ ok: boolean; message: string }> {
     return { ok: true, message: "Gemini מחובר ועובד." };
   } catch (e) {
     console.error("Gemini check failed:", e);
-    return { ok: false, message: e instanceof GeminiError ? e.hebrew : "לא הצלחנו להגיע ל-Gemini." };
+    return { ok: false, message: problemText(e) };
   }
 }
 
@@ -161,11 +172,32 @@ async function extractWithGemini(uploads: Upload[]): Promise<ExtractedFields> {
   for (const [k, v] of Object.entries(SCHEMA.properties)) {
     properties[k] = { type: k === "year" ? "INTEGER" : "STRING", nullable: true, description: (v as { description?: string }).description };
   }
-  const text = await callGemini({
-    contents: [{ role: "user", parts }],
-    generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", properties } },
-  });
-  const raw = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, "") || "{}") as Record<string, unknown>;
+  const parse = (text: string) => {
+    const t = text.replace(/^[^{]*/, "").replace(/[^}]*$/, "");
+    return JSON.parse(t || "{}") as Record<string, unknown>;
+  };
+  let raw: Record<string, unknown>;
+  try {
+    raw = parse(
+      await callGemini({
+        contents: [{ role: "user", parts }],
+        generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: { type: "OBJECT", properties } },
+      }),
+    );
+  } catch (e) {
+    // A wrong key or quota won't get better on retry; anything else (e.g. a newer model rejecting the schema): retry plainly.
+    if (e instanceof GeminiError && (e.status === 429 || e.status === 403 || /API_KEY|quota|RESOURCE_EXHAUSTED/i.test(e.detail))) throw e;
+    console.warn("Gemini structured call failed, retrying without schema:", e);
+    const keys = Object.entries(SCHEMA.properties)
+      .map(([k, v]) => `${k}: ${(v as { description?: string }).description ?? ""}`)
+      .join("\n");
+    raw = parse(
+      await callGemini({
+        contents: [{ role: "user", parts: [...parts, { text: `Answer with one JSON object only, with exactly these keys (null when missing):\n${keys}` }] }],
+        generationConfig: { temperature: 0, responseMimeType: "application/json" },
+      }),
+    );
+  }
   const out: ExtractedFields = {};
   for (const [k, v] of Object.entries(raw)) if (v !== null && v !== "" && k in SCHEMA.properties) (out as Record<string, unknown>)[k] = v;
   if (out.plate) out.plate = digitsOnly(String(out.plate));
@@ -345,7 +377,7 @@ export async function extractFromDocuments(opts: {
       aiProblem = "Gemini לא מצא פרטים במסמך.";
     } catch (e) {
       console.error("Gemini extraction failed, falling back:", e);
-      aiProblem = e instanceof GeminiError ? e.hebrew : "Gemini לא הצליח לקרוא את המסמך הפעם.";
+      aiProblem = problemText(e);
     }
   }
 
